@@ -1,0 +1,405 @@
+import {culture,hasCulture} from './cultural.js'
+import {planner} from './flight.js'
+import {layers,style,demSource,tile,sample,offline,origin} from './tiles.js'
+const $=q=>document.querySelector(q), $$=q=>[...document.querySelectorAll(q)]
+const icon=(name,size=18)=>'<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">'+icons[name].map(([tag,attr])=>'<'+tag+' '+Object.entries(attr).map(([k,v])=>k+'="'+v+'"').join(' ')+'/>').join('')+'</svg>'
+const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+$$('[data-i]').forEach(el=>el.innerHTML=icon(el.dataset.i,el.closest('footer')?14:19))
+$$('[aria-label]').forEach(el=>el.title=el.getAttribute('aria-label'))
+$('#planToggle').title='Flight plan';$('#maps').title='Map layers'
+let timer,readTimer
+function toast(s){$('#toast').textContent=s;$('#toast').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('#toast').hidden=true,3800)}
+const db=await (await fetch('data/airports.json?v=3')).json()
+const normalize=s=>s.toLowerCase().replace(/[^a-z0-9]/g,'')
+const airports=db.map(([code,name,lat,lon,ft,type,iata,city,old,lid,state,use,runways=[],other,keywords])=>{
+ const turf=runways.some(w=>/TURF|GRASS/.test(w[3]))
+ const search=normalize([code,name,iata,city,lid,state,other,keywords,turf?'grass turf':''].join(' '))
+ return {code,name,lat,lon,ft,type,iata,city,lid,state,use,runways,turf,search}
+})
+const airInfo=a=>[a.city,a.state,a.use==='PR'?'Private use':a.use==='PU'?'Public use':'',a.turf?'Grass':''].filter(Boolean).join(' · ')
+function runwayInfo(a){
+ if(!a?.use)return ''
+ return '<p>'+esc(airInfo(a))+'</p>'+a.runways.map(([id,len,width,surface])=>'<p class="rwy">'+esc(id)+' · '+esc(len||'?')+' × '+esc(width||'?')+' ft · '+esc(surface.replace('TURF','Turf'))+'</p>').join('')+'<p class="caption">FAA NASR · 26 Nov 2026</p>'
+}
+const aliases=new Map(db.filter(a=>a[8]).map(a=>[a[8],a[0]]))
+const lookup=new Map(airports.map(a=>[a.code,a]))
+const pos=a=>[a.lon,a.lat]
+const dec=x=>x.toFixed(5)
+const coords=a=>dec(a.lat)+', '+dec(a.lon)
+const current=()=>{let {lat,lng}=map.getCenter().wrap();return {lat,lon:lng}}
+const byCodes=codes=>codes.map(id=>lookup.get(id))
+const tahoe=()=>byCodes(['KTRK','KCXP','KTVL'])
+const texas=()=>byCodes(['KFTW','KDTO','KADS'])
+const mobile=()=>innerWidth<=740
+let turfOnly=false,privateOn=true,route=tahoe(),mode='terrain',airOn=true,flightOn=true,grid=false,labels=true,tool='',measured=[],popup,markers=[],navs=[],readAt,known=[],saved=[],panelName='',is3d=false,lastView,custom=1,exag=1.8
+try{saved=JSON.parse(localStorage.getItem('atlas-routes')||'[]')}catch{}
+const rad=Math.PI/180
+function leg(a,b){
+ let x=a.lat*rad,y=b.lat*rad,d=(b.lon-a.lon)*rad
+ return {nm:2*3440.065*Math.asin(Math.sqrt(Math.min(1,Math.sin((x-y)/2)**2+Math.cos(x)*Math.cos(y)*Math.sin(d/2)**2))),dir:(Math.atan2(Math.sin(d)*Math.cos(y),Math.cos(x)*Math.sin(y)-Math.sin(x)*Math.cos(y)*Math.cos(d))/rad+360)%360}
+}
+const lengths=arr=>arr.slice(1).map((b,i)=>leg(arr[i],b))
+const total=arr=>lengths(arr).reduce((d,v)=>v.nm+d,0)
+const nav=planner(()=>route,lengths,render,esc)
+const minutes=h=>{if(!Number.isFinite(h))return '—';let t=Math.round(h*60);return (t>=60?Math.floor(t/60)+'h ':'')+(t%60)+' min'}
+const bearing=n=>String(Math.round(n)%360).padStart(3,'0')+'°'
+const initialZoom=()=>Math.min(10.22,Math.max(7.5,Math.log2(Math.min((innerHeight-105)*.65*360*.775/.425,(innerWidth-(mobile()?70:420))*.78*360/.5)/512)))
+const start=()=>({center:[-119.935,39.108],zoom:initialZoom(),pitch:0,bearing:0,padding:{left:mobile()?0:300,top:0,right:0,bottom:0}})
+const map=new maplibregl.Map({container:'map',style,...start(),maxPitch:75,maxZoom:17,minZoom:offline?2:1.3,attributionControl:false,dragRotate:false,pitchWithRotate:false,renderWorldCopies:false,canvasContextAttributes:{antialias:true}})
+map.setPadding(start().padding)
+const showCulture=culture(map)
+let beforeCulture
+map.touchZoomRotate.disableRotation()
+map.on('error',e=>{console.warn(e.error?.message);if(e.sourceId==='imagery'&&mode==='imagery')toast('Imagery unavailable here. Try Terrain.')})
+if(offline){document.title='AeroAtlas · Offline USA';$('#quick').insertAdjacentHTML('afterbegin','<button id="usa">Lower 48</button>');$('#usa').onclick=()=>{if(mode==='cultural')switchMap('terrain',false);plan(false);mode3(false);map.stop();map.setPitch(0);map.setPadding({left:0,top:0,bottom:0,right:0});map.fitBounds([[-125,24],[-66,50]],{padding:{top:38,bottom:122,left:38,right:86},bearing:0,pitch:0,duration:750})}}
+function plan(open){$('#plan').hidden=!open;$('#planToggle').classList.toggle('on',open);$('#options').hidden=true;if(open&&mobile())panel('')}
+plan(!mobile())
+const geo=features=>({type:'FeatureCollection',features})
+const line=(coordinates)=>({type:'Feature',geometry:{type:'LineString',coordinates},properties:{}})
+function path(id,arr){map.getSource(id)?.setData(geo(arr.length>1?[line(arr.map(pos))]:[]))}
+function drawGrid(){
+ if(!map.getSource('graticule'))return
+ const lines=[]
+ if(grid){
+  const b=map.getBounds(),step=[.001,.002,.005,.01,.02,.05,.1,.25,.5,1,2,5,10,20,30,60].find(k=>k>(b.getEast()-b.getWest())/14)||60
+  for(let x=Math.ceil(b.getWest()/step)*step;x<b.getEast();x+=step)lines.push(line([[x,-85],[x,85]]))
+  for(let y=Math.ceil(b.getSouth()/step)*step;y<b.getNorth();y+=step)lines.push(line([[-179.999,y],[179.999,y]]))
+ }
+ map.getSource('graticule').setData(geo(lines))
+}
+function startLayers(){
+ for(const id of ['graticule','flight','measureLine'])map.addSource(id,{type:'geojson',data:geo([])})
+ for(const [id,source,color,width,dash] of [['grid','graticule','#264662',1,[4,5]],['outline','flight','#fff',7],['course','flight','#9927df',4],['measure-line','measureLine','#182442',3,[3,2]]])
+ map.addLayer({id,type:'line',source,layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':color,'line-width':width,'line-opacity':id==='grid'?.55:.96,...(dash?{'line-dasharray':dash}:{})}})
+}
+function marker(a,selected,index){
+ const el=document.createElement('button')
+ el.className=selected?(index===route.length-1?'way end':'way'):'air'
+ if(!selected){el.classList.toggle('turf',!!a.turf);el.classList.toggle('restricted',a.use==='PR')}
+ el.title=a.code+' · '+a.name+' · '+airInfo(a)
+ el.setAttribute('aria-label',el.title)
+ el.innerHTML=(selected?'':icon('Plane',14))+'<span>'+esc(a.code)+'</span>'
+ el.onclick=e=>{e.stopPropagation();choose(a,index)}
+ return new maplibregl.Marker({element:el}).setLngLat(pos(a)).addTo(map)
+}
+function refreshMarkers(){
+ navs.forEach(m=>m.remove());navs=[]
+ if(mode==='cultural'||!airOn||map.getZoom()<4)return
+ const b=map.getBounds(),z=map.getZoom(),used=flightOn?route.map(a=>map.project(pos(a))):[]
+ const c=map.getCenter()
+ const candidates=airports.filter(a=>b.contains(pos(a))&&(!turfOnly||a.turf)&&(privateOn||a.use!=='PR')&&(turfOnly||z>=7.5||a.type!=='s')&&(turfOnly||z>=6||a.type==='l')&&(!flightOn||!route.some(r=>r.code===a.code)))
+ const rank=a=>(a.use==='PR'?3:a.type==='l'?0:a.type==='m'?1:2)
+ const dist=a=>(a.lat-c.lat)**2+(a.lon-c.lng)**2
+ candidates.sort((a,b)=>(z<10?rank(a)-rank(b):0)||dist(a)-dist(b))
+ for(const a of candidates){
+  const p=map.project(pos(a))
+  if(used.some(q=>Math.hypot(p.x-q.x,p.y-q.y)<(z<8?105:z<10?53:38)))continue
+  used.push(p);navs.push(marker(a,false))
+  if(navs.length>=140)break
+ }
+}
+function draw(){
+ if(!map.getSource('flight'))return
+ markers.forEach(m=>m.remove());markers=[]
+ path('flight',flightOn?route:[])
+ if(flightOn){
+  route.forEach((a,i)=>markers.push(marker(a,true,i)))
+  lengths(route).forEach((l,i)=>{
+   const a=route[i],b=route[i+1]
+   const A=map.project(pos(a)),B=map.project(pos(b))
+   if(Math.hypot(A.x-B.x,A.y-B.y)<105)return
+   const el=document.createElement('div');el.style.pointerEvents='none'
+   el.innerHTML='<svg viewBox="0 0 20 22" width="19" height="21"><path fill="#9927df" stroke="white" stroke-width="1.5" d="M10 1 19 20 10 16 1 20Z"/></svg>'
+   if(is3d)return; const mid=map.unproject([A.x*.38+B.x*.62,A.y*.38+B.y*.62])
+   markers.push(new maplibregl.Marker({element:el,rotation:Math.atan2(B.x-A.x,A.y-B.y)/rad}).setLngLat(mid).addTo(map))
+  })
+ }
+ refreshMarkers()
+}
+function render(){
+ const nm=total(route),calc=nav.result()
+ $('#stats').innerHTML='<div><label>'+icon('Route',15)+'Total distance</label><strong>'+nm.toFixed(1)+' <small>NM</small></strong></div><div title="Based on navigation log"><label>'+icon('Clock3',15)+'Est. time</label><strong>'+minutes(calc.hours).replace(' min',' <small>min</small>')+'</strong></div>'
+ $('#waypoints').innerHTML=route.map((a,i)=>{
+  const l=i&&leg(route[i-1],a)
+  return (i?'<div class="leg">'+bearing(l.dir)+'T <b></b> '+l.nm.toFixed(1)+' NM <b></b> '+(calc.list[i-1].error?'Check log':minutes(calc.list[i-1].hours))+'</div>':'')+'<div class="stop '+(!i?'first':i===route.length-1?'last':'')+'"><span class="dot"></span><button class="body" data-fly="'+i+'"><strong>'+esc(a.code)+'</strong><small>'+esc(a.name)+'</small></button><button class="tiny" data-remove="'+i+'" aria-label="Remove '+esc(a.code)+'">'+icon('X',16)+'</button></div>'
+ }).join('')||'<div class="empty">Search for an airport or select a location on the map to start a route.</div>'
+ $('#save').disabled=$('#download').disabled=!route.length
+ draw()
+}
+const closePop=()=>{popup?.remove();popup=null}
+function remove(i){route.splice(i,1);closePop();render()}
+$('#waypoints').onclick=e=>{
+ const btn=e.target.closest('button');if(!btn)return
+ if('remove' in btn.dataset)remove(+btn.dataset.remove)
+ else{let i=+btn.dataset.fly;go(route[i],i)}
+}
+function go(a,i){
+ if(mode==='cultural')switchMap('terrain',false)
+ endTool();closeSearch();panel('')
+ if(mobile())plan(false)
+ if(mode==='sectional'&&!inChart(a))switchMap('terrain',false)
+ map.easeTo({center:pos(a),zoom:Math.max(9,map.getZoom()),padding:{left:!mobile()&&!$('#plan').hidden?315:0,right:0,bottom:0,top:0},duration:550})
+ details(a,i)
+}
+function choose(a,i){
+ if(tool==='measure'){measured.push(a);measurePins.push(new maplibregl.Marker({color:'#17243b',scale:.62}).setLngLat(pos(a)).addTo(map));path('measureLine',measured);toolTip();return}
+ if(tool==='add'){append(a);return}
+ details(a,i)
+}
+function append(a){
+ if(route.length>=50){toast('Limit of 50 waypoints');return}
+ if(route.length&&leg(route.at(-1),a).nm<.001){toast('Already the last waypoint');return}
+ if(!a.code){let code;do{code='WP'+String(custom++).padStart(2,'0')}while(route.some(r=>r.code===code));a={...a,code,name:coords(a)}}
+ route.push(a);flightOn=true;closePop();endTool();render();plan(true)
+ $('#waypoints').scrollTop=$('#waypoints').scrollHeight
+}
+function xyz(a){
+ if(mode==='cultural')return tile(a.lat,a.lon,16).join(' / ')
+ const z=map.getZoom(),k=mode==='sectional'?Math.max(layers.sectional.minzoom,Math.min(layers.sectional.maxzoom,Math.round(z))):mode==='imagery'?Math.min(layers.imagery.maxzoom,Math.round(z+1)):Math.min(layers.dem.maxzoom,Math.round(z+Math.log2(512/200)))
+ return tile(a.lat,a.lon,k).join(' / ')
+}
+function details(a,i){
+ closePop()
+ const entry=lookup.get(a.code)
+ if(entry&&leg(a,entry).nm<.5)a={...entry,...a}
+ const buttons='<div class="actions">'+(i==null?'<button class="primary" id="put">'+icon('Plus',16)+'Add to route</button>':'<button class="outlined" id="up" aria-label="Move up" '+(i===0?'disabled':'')+'>'+icon('ArrowUp',16)+'</button><button class="outlined" id="down" aria-label="Move down" '+(i===route.length-1?'disabled':'')+'>'+icon('ArrowDown',16)+'</button><button class="outlined" id="remove">Remove</button>')+'<button class="tiny" id="copy" title="Copy coordinates">'+icon('Crosshair',16)+'</button></div>'
+ popup=new maplibregl.Popup({offset:15,maxWidth:'275px',focusAfterOpen:false,closeOnClick:false}).setLngLat(pos(a)).setHTML('<h2>'+esc(a.code||'Map point')+'</h2><p>'+esc(a.name===coords(a)?'':a.name||'')+'</p><p>'+coords(a)+'</p><p class="caption">XYZ &nbsp;'+xyz(a)+'</p>'+(a.ft!=null?'<p>Elevation '+a.ft.toLocaleString()+' ft</p>':'')+runwayInfo(a)+(hasCulture(a.code)?'<button class="outlined" id="exploreAir">Explore airfield</button>':'')+buttons).addTo(map)
+ if($('#exploreAir'))$('#exploreAir').onclick=()=>{closePop();switchMap('cultural',true,a.code)}
+ $('#copy').onclick=()=>copy(a)
+ if(i==null)$('#put').onclick=()=>append(a)
+ else{
+  $('#remove').onclick=()=>remove(i)
+  const swap=j=>{[route[j],route[i]]=[route[i],route[j]];render();details(a,j)}
+  $('#up').onclick=()=>swap(i-1);$('#down').onclick=()=>swap(i+1)
+ }
+}
+async function copy(a){try{await navigator.clipboard.writeText(coords(a));toast('Copied '+coords(a))}catch{toast(coords(a))}}
+const measurePins=[]
+function endTool(){measurePins.splice(0).forEach(m=>m.remove());tool='';measured=[];path('measureLine',[]);$('#tip').hidden=true;$('#measure').classList.remove('on');map.getCanvas().style.cursor=''}
+function begin(t){
+ const was=tool;endTool();if(was===t)return
+ closePop();panel('');if(mobile())plan(false);tool=t;map.getCanvas().style.cursor='crosshair'
+ $('#measure').classList.toggle('on',t==='measure');toolTip()
+}
+function toolTip(){
+ const tip=$('#tip')
+ tip.hidden=false
+ tip.innerHTML=(tool==='add'?'Pick a waypoint or search above':measured.length?total(measured).toFixed(2)+' NM · '+(measured.length>1?bearing(lengths(measured).at(-1).dir)+' true':'Select next point'):'Select two or more points')+'<button id="done">'+(tool==='add'?'Cancel':'Done')+'</button>'
+ $('#done').onclick=endTool
+}
+function fit(){
+ if(mode==='cultural')switchMap('terrain',false)
+ if(!route.length)return toast('Add a waypoint first')
+ if(mobile())plan(false)
+ if(mode==='sectional'&&route.some(a=>!inChart(a)))switchMap('terrain',false)
+ const b=new maplibregl.LngLatBounds();route.forEach(a=>b.extend(pos(a)))
+ map.setPadding({top:0,bottom:0,left:0,right:0})
+ map.fitBounds(b,{padding:{left:mobile()||$('#plan').hidden?50:Math.min(390,innerWidth/2),right:mobile()?76:125,top:Math.min(110,innerHeight*.18),bottom:Math.min(140,innerHeight*.22)},maxZoom:12,duration:650,pitch:is3d?+$('#angle').value:0})
+}
+
+const menuBtn=(k,i,title)=>'<button class="item" data-action="'+k+'">'+icon(i,17)+title+'</button>'
+const menu=$('#options')
+menu.innerHTML=menuBtn('reverse','ArrowUpDown','Reverse route')+menuBtn('fit','Focus','Fit route')+menuBtn('files','FolderOpen','Saved routes')+menuBtn('load','Upload','Import JSON')+menuBtn('settings','Settings','Settings')+menuBtn('new','Trash2','Clear flight plan')
+$('#more').onclick=()=>menu.hidden=!menu.hidden
+menu.onclick=e=>{
+ const k=e.target.closest('button')?.dataset.action
+ menu.hidden=true
+ if(k==='reverse'){route.reverse();closePop();render()}
+ else if(k==='fit')fit()
+ else if(k==='load')$('#import').click()
+ else if(k==='new'){route=[];nav.reset();closePop();render()}
+ else if(k)panel(k)
+}
+const routeName=()=>route.map(r=>r.code).join(' → ')
+const routeDoc=()=>({version:2,datum:'WGS84',...nav.export(),waypoints:route.map(({lat,lon,name,code})=>({lat,lon,name,code}))})
+function download(){
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(routeDoc(),null,2)],{type:'application/json'}));a.download='AeroAtlas-route.json';a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+}
+function valid(a){return Number.isFinite(a?.lat)&&Math.abs(a.lat)<=85.0511287&&Number.isFinite(a.lon)&&Math.abs(a.lon)<=180}
+function use(r){
+ if(!Array.isArray(r.waypoints)||!r.waypoints.length||r.waypoints.length>50||!r.waypoints.every(valid))throw Error('Invalid route')
+ route=r.waypoints.map((a,i)=>({lat:a.lat,lon:a.lon,code:String(aliases.get(a.code)||a.code||'WP'+(i+1)).slice(0,12),name:String(a.name||coords(a)).slice(0,80)}))
+ nav.load(r)
+ custom=route.length+1;flightOn=true;panel('');closePop();plan(true);render();fit()
+}
+$('#download').onclick=download
+$('#import').onchange=async e=>{try{use(JSON.parse(await e.target.files[0].text()))}catch{toast('Choose an AeroAtlas route JSON with valid lat and lon values.')}e.target.value=''}
+const persist=()=>localStorage.setItem('atlas-routes',JSON.stringify(saved))
+$('#save').onclick=()=>{
+ try{saved=[{title:routeName(),...routeDoc()},...saved.filter(s=>s.title!==routeName())].slice(0,35);persist();panel('files');toast('Route saved in this browser')}catch{toast('Storage unavailable. Download your route as JSON.')}
+}
+const check=(id,label,on)=>'<label class="row">'+label+'<input type="checkbox" id="'+id+'" '+(on?'checked':'')+'></label>'
+const picker=$('#panel')
+function panel(kind){
+ panelName=kind;picker.hidden=!kind;$('#maps').classList.toggle('on',kind==='layers');$('#settings').classList.toggle('on',kind==='settings')
+ if(!kind)return
+ if(mobile())plan(false)
+ closePop()
+ const title={settings:'Settings',layers:'Map layers',files:'Saved routes'}[kind]
+ let b='<div class="title"><h2>'+title+'</h2><button id="exitPanel" aria-label="Close panel">'+icon('X')+'</button></div>'
+ if(kind==='layers')b+=['terrain','imagery','sectional','cultural'].map((m,i)=>'<button data-base="'+m+'" class="item '+(mode===m?'active':'')+'">'+icon(['Mountain','Satellite','Map','Grid2x2'][i])+'<div class="body"><strong>'+['Terrain','Satellite','FAA sectional','Cultural'][i]+'</strong><small>'+['Elevation, roads and water','USGS imagery · US only',offline?'Lower 48 · 29 Oct 2026':'Dallas–Fort Worth · 29 Oct 2026','6 airports · Roofs, lines and points'][i]+'</small></div>'+(mode===m?icon('Check'):'')+'</button>').join('')+check('air','Airport markers',airOn)+check('grass','Grass strips only',turfOnly)+check('private','Include private fields',privateOn)+check('flight','Flight path',flightOn)+check('names','Place names',labels)+check('lines','Latitude / longitude grid',grid)+'<p class="caption">The FAA edition is fixed. Check for gaps along sheet edges. Airport symbols and route lines are independent overlays.</p>'
+ if(kind==='settings')b+=menuBtn('log','Route','Aircraft & navigation log')+'<label class="row">3D relief ×<input type="number" id="exag" min="1" max="4" step=".1" value="'+exag+'"></label>'+menuBtn('files','FolderOpen','Saved routes')+menuBtn('load','Upload','Import route')+menuBtn('home','Mountain','Lake Tahoe example')+menuBtn('dfw','Map','Dallas–Fort Worth example')+'<p class="caption">Distances use great-circle calculations. Courses are true. Times use the nav log and assume steady conditions per leg. Coordinates use WGS84 latitude, longitude.</p><p class="caption">Experimental viewer only. Never use for flight navigation. Terrain may be exaggerated.</p>'
+ if(kind==='files')b+=saved.map((s,i)=>'<div class="row"><button class="item" data-open="'+i+'"><div class="body"><strong>'+esc(s.title)+'</strong><small>'+total(s.waypoints).toFixed(1)+' NM</small></div></button><button class="tiny" data-delete="'+i+'" aria-label="Delete route">'+icon('Trash2',16)+'</button></div>').join('')+(!saved.length?'<p class="empty">No routes saved in this browser.</p>':'')+menuBtn('load','Upload','Import route')+menuBtn('home','Mountain','Lake Tahoe example')+menuBtn('dfw','Map','Dallas–Fort Worth example')
+ if(offline&&kind==='layers')b+='<p id="capacity" class="caption">Checking local coverage…</p>'
+ picker.innerHTML=b
+ if(offline&&kind==='layers')fetch('library.json',{cache:'no-store'}).then(r=>r.json()).then(info=>{
+   const el=$('#capacity')
+   if(el)el.textContent=info.charts+' FAA sheets · '+(info.pyramid?'Overview ready':'Building overview')+' · '+info.grids+' / '+info.total+' one-arc-second grids on disk. Overview terrain fills missing areas. Refresh after downloads.'
+ }).catch(()=>{const el=$('#capacity');if(el)el.textContent='Local coverage unavailable.'})
+ $('#exitPanel').onclick=()=>panel('')
+}
+picker.onclick=e=>{
+ const d=e.target.closest('button')?.dataset;if(!d)return
+ if(d.base)switchMap(d.base)
+ if(d.action==='log'){panel('');nav.open();return}
+ if(d.open!=null)use(saved[d.open])
+ if(d.delete!=null){saved.splice(+d.delete,1);persist();panel('files')}
+ if(d.action==='load')$('#import').click()
+ if(d.action==='files')panel('files')
+ if(['home','dfw'].includes(d.action)){
+  const dfw=d.action==='dfw'
+  nav.reset();route=dfw?texas():tahoe();flightOn=true;render();panel('');plan(!mobile());switchMap(dfw?'sectional':'terrain',false)
+  if(dfw)fit();else{mode3(false);map.easeTo(start())}
+ }
+}
+picker.onchange=({target:t})=>{
+ switch(t.id){
+ case 'grass':turfOnly=t.checked;refreshMarkers();break
+ case 'private':privateOn=t.checked;refreshMarkers();break
+ case 'air':airOn=t.checked;refreshMarkers();break
+ case 'flight':flightOn=t.checked;draw();break
+ case 'lines':grid=t.checked;drawGrid();break
+ case 'names':labels=t.checked;visibility();break
+ case 'exag':exag=Math.max(1,Math.min(4,+t.value||1));t.value=exag;if(is3d&&mode!=='cultural')map.setTerrain({source:'terrain',exaggeration:exag});break
+ }
+}
+const inChart=a=>{let [w,s,e,n]=layers.sectional.bounds;return a.lon>w&&a.lon<e&&a.lat>s&&a.lat<n}
+function visibility(){
+ for(const layer of style.layers){
+  let on=true
+  if(['imagery','sectional'].includes(layer.id))on=layer.id===mode
+  if(layer.type==='symbol')on=labels
+  if(mode==='cultural')on=layer.id==='background'||layer.id==='imagery'
+  if(map.getLayer(layer.id))map.setLayoutProperty(layer.id,'visibility',on?'visible':'none')
+ }
+}
+function switchMap(m,move=true,code){
+ if (mobile())plan(false)
+ if(m==='cultural'&&mode===m){showCulture(true,is3d,true,code);return}
+ if(m===mode&&!(m==='sectional'&&!inChart(current())))return
+ const was=mode;mode=m;closePop();visibility()
+ if(m==='cultural'){
+  beforeCulture={center:map.getCenter(),zoom:map.getZoom(),bearing:map.getBearing(),padding:map.getPadding(),panel:!$('#plan').hidden}
+  panel('');plan(false)
+ }
+ if(is3d&&m==='cultural')map.setTerrain(null)
+ if(is3d&&was==='cultural')map.setTerrain({source:'terrain',exaggeration:exag})
+ showCulture(m==='cultural',is3d,true,code)
+ if(was==='cultural'&&beforeCulture){
+  const {panel:open,...camera}=beforeCulture
+  if(open)plan(true)
+  if(move)map.easeTo({...camera,pitch:is3d?+$('#angle').value:0,duration:650})
+  else map.setPadding(camera.padding)
+  beforeCulture=null
+ }
+ refreshMarkers()
+ if(m==='sectional'&&!inChart(current())&&move&&was!=='cultural'){
+  lastView={center:map.getCenter(),zoom:map.getZoom(),bearing:map.getBearing(),pitch:map.getPitch()}
+  map.easeTo({center:[-97.05,32.9],zoom:Math.max(8.5,initialZoom()-.07),bearing:0,duration:750})
+ }else if(was==='sectional'&&lastView&&move&&inChart(current()))map.easeTo({...lastView,pitch:is3d?+$('#angle').value:0,duration:650})
+ if(m!=='sectional')lastView=null
+ if(m==='sectional')toast(offline?'FAA · Local mosaic · 29 Oct – 24 Dec 2026':'Dallas–Fort Worth · FAA sample · 29 Oct – 24 Dec 2026')
+ $$('[data-map]').forEach(b=>b.classList.toggle('active',b.dataset.map===mode))
+ if(panelName==='layers')panel('layers');readout(current())
+ credits()
+}
+function credits(){
+ $('#source').innerHTML=(offline?'Local · USGS 3DEP · ':'')+(mode==='sectional'?(offline?'FAA · 29 OCT 2026 · ':'FAA · DFW 29 OCT 2026 · '):['imagery','cultural'].includes(mode)?'USGS · ':'')+'<a href="https://openfreemap.org/" target="_blank">OpenFreeMap</a> · <a href="https://www.openmaptiles.org/" target="_blank">OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap</a> · <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank">Mapzen</a>'
+}
+function mode3(on){
+ is3d=on
+ showCulture(mode==='cultural',on)
+ $('#flat').classList.toggle('selected',!on);$('#tilt').classList.toggle('selected',on);$('#pitch').hidden=!on;map.stop()
+ if(on){
+  if(!map.getSource('terrain'))map.addSource('terrain',demSource())
+  if(mode!=='cultural')map.setTerrain({source:'terrain',exaggeration:exag});map.dragRotate.enable();map.touchZoomRotate.enableRotation()
+  map.easeTo({pitch:+$('#angle').value||55,bearing:-14,duration:650})
+ }else{
+  map.setTerrain(null);if(map.getSource('terrain'))map.removeSource('terrain')
+  map.dragRotate.disable();map.touchZoomRotate.disableRotation();map.easeTo({pitch:0,bearing:0,duration:600})
+ }
+}
+const query=$('#query'),matches=$('#matches')
+function closeSearch(){matches.hidden=true;query.value='';query.blur();$('#clear').hidden=true;$('#search kbd').hidden=false}
+const suggestions=()=>{
+ const raw=query.value.trim()
+ const q=(aliases.get(raw.toUpperCase())||raw).toLowerCase()
+ $('#clear').hidden=!q;$('#search kbd').hidden=!!q
+ const pair=q.split(/[\s,]+/).filter(Boolean).map(Number)
+ const point={lat:pair[0],lon:pair[1]}
+ if(q&&pair.length===2&&valid(point))known=[{...point,name:coords(point)}]
+ else if(!q)known=[...tahoe(),lookup.get('KDFW'),lookup.get('KFTW')]
+ else {
+  const key=normalize(q),c=map.getCenter(),near=a=>(a.lat-c.lat)**2+(a.lon-c.lng)**2
+  known=key?airports.filter(a=>a.search.includes(key)).sort((a,b)=>score(b)-score(a)||near(a)-near(b)).slice(0,7):[]
+ }
+ function score(a){return (a.code.toLowerCase()===q?120:a.lid?.toLowerCase()===q?90:a.iata.toLowerCase()===q?50:normalize(a.name).startsWith(normalize(q))?22:0)+(a.use==='PU'?2:0)+(a.code.toLowerCase().startsWith(q)?12:0)+(a.city.toLowerCase().startsWith(q)?6:0)+(a.type==='l'?4:0)}
+ matches.hidden=false
+ matches.innerHTML=known.map((a,i)=>'<button class="item '+(!i?'highlight':'')+'" data-hit="'+i+'">'+icon(a.code?'Plane':'MapPin')+'<div class="body"><strong>'+esc(a.code||'Coordinates')+'</strong><small>'+esc(a.name)+(a.use?' · '+esc(airInfo(a)):'')+'</small></div></button>').join('')||'<div class="empty">No match. Try KDFW or 32.885, -97.277.</div>'
+}
+function hint(){query.placeholder=mobile()?'Search':'Search airports, places or lat, lon'}
+hint();addEventListener('resize',hint)
+query.oninput=query.onfocus=suggestions
+function pick(i){const a=known[i];if(!a)return;closeSearch();if(tool){choose(a);if(!map.getBounds().contains(pos(a)))map.easeTo({center:pos(a),duration:500})}else go(a)}
+matches.onclick=e=>pick(e.target.closest('button')?.dataset.hit)
+query.onkeydown=e=>{
+ const active=$('#matches .highlight');if(!active)return
+ const i=+active.dataset.hit
+ if(e.key==='Enter'){e.preventDefault();pick(i)}
+ else if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+  e.preventDefault();active.classList.remove('highlight')
+  const next=matches.children[(i+(e.key==='ArrowDown'?1:-1)+known.length)%known.length];next.classList.add('highlight');next.scrollIntoView({block:'nearest'})
+ }
+}
+$('#clear').onclick=()=>{query.value='';query.focus();suggestions()}
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('#search'))closeSearch();if(!e.target.closest('#options,#more'))menu.hidden=true})
+addEventListener('keydown',e=>{if(e.key==='Escape'){closeSearch();panel('');endTool();closePop();menu.hidden=true}if(e.key==='/'&&e.target.tagName!=='INPUT'){e.preventDefault();query.focus()}})
+
+function readout(a){
+ readAt=a
+ const z=map.getZoom()
+ $('#coords span').textContent=Math.abs(a.lat).toFixed(5)+'° '+(a.lat<0?'S':'N')+'   '+Math.abs(a.lon).toFixed(5)+'° '+(a.lon<0?'W':'E')
+ $('#tile').textContent='XYZ   '+xyz(a)
+ $('#elevation').textContent='Elev  —'
+ clearTimeout(readTimer)
+ readTimer=setTimeout(()=>sample(a.lat,a.lon,z).then(v=>{if(a===readAt&&v!=null)$('#elevation').textContent='Elev  '+Math.round(v*3.28084).toLocaleString()+' ft'+(offline?' · '+origin(a.lat,a.lon,z):'')}).catch(()=>{}),offline?95:0)
+}
+function scale(){
+ const y=map.getContainer().clientHeight-25
+ const l=map.unproject([0,y]),r=map.unproject([100,y]),nm=l.distanceTo(r)/1852
+ const value=[.005,.01,.02,.05,.1,.2,.5,1,2,5,10,20,50,100,200,500,1000,2000].filter(v=>v<nm).pop()||.005
+ $('#scale').style.width=Math.min(115,100*value/nm)+'px';$('#scale').textContent=value+' NM'
+}
+$('#coords').onclick=()=>copy(readAt)
+$('#maps').onclick=()=>panel(panelName==='layers'?'':'layers')
+$('#settings').onclick=()=>panel(panelName==='settings'?'':'settings')
+$('#closePlan').onclick=()=>plan(false);$('#planToggle').onclick=()=>plan($('#plan').hidden)
+$('#add').onclick=()=>begin('add');$('#measure').onclick=()=>begin('measure')
+$('#plus').onclick=()=>map.zoomIn();$('#minus').onclick=()=>map.zoomOut()
+$('#fit').onclick=fit;$('#north').onclick=()=>map.resetNorth()
+$('#tilt').onclick=()=>mode3(true);$('#flat').onclick=()=>mode3(false)
+$('#angle').oninput=e=>map.setPitch(+e.target.value)
+$('#expand').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
+document.onfullscreenchange=()=>$('#expand').innerHTML=icon(document.fullscreenElement?'Minimize':'Maximize')
+$('#locate').onclick=()=>navigator.geolocation?navigator.geolocation.getCurrentPosition(({coords:c})=>go({lat:c.latitude,lon:c.longitude,name:'My location'}),()=>toast('Location unavailable. Enter latitude, longitude in search.'),{timeout:9000}):toast('Location needs HTTPS or localhost.')
+$('#quick').onclick=e=>{let m=e.target.closest('button')?.dataset.map;if(m)switchMap(m)}
+map.on('click',e=>{if(popup?.isOpen()){closePop();return}choose({lat:e.lngLat.lat,lon:e.lngLat.lng})})
+map.on('mousemove',e=>readout({lat:e.lngLat.lat,lon:e.lngLat.lng}))
+map.on('move',()=>{$('#north svg').style.transform='rotate('+(-map.getBearing())+'deg)';readout(current());scale()})
+map.on('pitch',()=>{if(is3d){$('#angle').value=Math.round(map.getPitch());$('#pitch output').textContent=$('#angle').value+'°'}})
+map.on('moveend',()=>{if(map.getSource('flight')){draw();drawGrid()}})
+map.on('idle',()=>readout(readAt||current()))
+map.once('style.load',()=>{startLayers();visibility();render();drawGrid();scale();readout(current())})
+credits();render();scale();readout(current())

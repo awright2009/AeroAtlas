@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.zip
+*.tif
+AeroAtlas-Data/
+.env
+*.key
+*.pem
+*.ppk
+*.log

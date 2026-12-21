@@ -1,0 +1,102 @@
+{
+  "coordinates": "WGS84",
+  "scheme": "xyz",
+  "projection": "EPSG:3857",
+  "layers": {
+    "osm": {
+      "type": "vector",
+      "tileSize": 512,
+      "template": "xyz/osm/{z}/{x}/{y}",
+      "maxzoom": 10,
+      "offline": true,
+      "bounds": [
+        -126,
+        24,
+        -66,
+        50
+      ],
+      "minzoom": 7
+    },
+    "dem": {
+      "type": "raster-dem",
+      "tileSize": 256,
+      "encoding": "terrarium",
+      "template": "xyz/dem/{z}/{x}/{y}",
+      "maxzoom": 13,
+      "offline": true,
+      "bounds": [
+        -126,
+        24,
+        -66,
+        50
+      ],
+      "minzoom": 0
+    },
+    "sectional": {
+      "type": "raster",
+      "template": "xyz/sectional/{z}/{x}/{y}",
+      "name": "Dallas\u00e2\u20ac\u201cFort Worth",
+      "effective": "2026-10-29",
+      "expires": "2026-12-24",
+      "bounds": [
+        -126,
+        24,
+        -66,
+        50
+      ],
+      "minzoom": 0,
+      "maxzoom": 10,
+      "tileSize": 512,
+      "scheme": "xyz",
+      "projection": "EPSG:3857",
+      "offline": true
+    },
+    "imagery": {
+      "type": "raster",
+      "tileSize": 256,
+      "maxzoom": 11,
+      "bounds": [
+        -126,
+        24,
+        -66,
+        50
+      ],
+      "template": "xyz/imagery/{z}/{x}/{y}",
+      "offline": true,
+      "minzoom": 0
+    },
+    "relief": {
+      "type": "raster",
+      "tileSize": 256,
+      "template": "data/relief/{z}/{x}/{y}.jpg",
+      "cache": {
+        "8": [
+          41,
+          96,
+          43,
+          98
+        ],
+        "9": [
+          83,
+          193,
+          87,
+          197
+        ],
+        "10": [
+          166,
+          387,
+          174,
+          393
+        ],
+        "11": [
+          336,
+          777,
+          346,
+          785
+        ]
+      },
+      "minzoom": 8,
+      "maxzoom": 11
+    }
+  }
+}

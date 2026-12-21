@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,"><title>AeroAtlas · Flight planner</title>
+<link rel="stylesheet" href="vendor/maplibre.css"><link rel="stylesheet" href="style.css">
+<script src="vendor/maplibre.js"></script><script src="vendor/icons.js"></script>
+<link rel="stylesheet" href="flight.css"></head>
+<body>
+<header>
+  <div class="brand"><svg width="40" height="40" viewBox="0 0 42 42"><path fill="#41d6f6" d="M2 32 19 4h6l-9 21z"/><path fill="#4e96ff" d="M8 35 25 7l15 28-18-9z"/><path fill="#fff" d="m15 28 10-17 8 16-9-5z"/><path fill="#8ee7ff" d="m15 28 10-17-1 11z"/></svg>Aero<span>Atlas</span></div>
+  <div id="search"><i data-i="Search"></i><input id="query" autocomplete="off" placeholder="Search airports, places or lat, lon" aria-label="Find an airport, city or latitude and longitude"><kbd>/</kbd><button hidden id="clear" aria-label="Clear search"><i data-i="X"></i></button><div id="matches" class="sheet" hidden></div></div>
+  <div class="bar">
+    <button id="planToggle" class="on"><i data-i="Route"></i><span>Flight plan</span></button>
+    <button id="maps"><i data-i="Layers3"></i><span>Layers</span></button>
+    <b></b>
+    <div class="modes"><button id="flat" class="selected">2D</button><button id="tilt"><i data-i="Box"></i>3D</button></div>
+    <button id="settings" aria-label="Map settings"><i data-i="Settings"></i></button>
+  </div>
+</header>
+<main>
+<div id="map"></div>
+<section id="plan" class="sheet maincard">
+ <div class="title"><h1>Flight plan</h1><button id="more" aria-label="Route options"><i data-i="Ellipsis"></i></button><button id="closePlan" aria-label="Hide flight plan"><i data-i="X"></i></button></div>
+ <div id="stats"></div>
+ <div id="waypoints"></div>
+ <div class="base"><button id="add"><i data-i="Plus"></i>Add waypoint</button></div>
+ <div class="actions"><button id="log">Nav log</button><button class="primary" id="save"><i data-i="Bookmark"></i>Save route</button><button class="outlined" id="download" aria-label="Export route as JSON"><i data-i="Download"></i></button></div>
+ <div id="options" class="sheet submenu" hidden></div>
+</section>
+<section class="sheet" id="panel" hidden></section>
+<div id="tip" hidden></div>
+<aside>
+ <button aria-label="Reset north" id="north"><svg width="34" height="40" viewBox="0 0 34 40"><text x="17" y="10" text-anchor="middle" font-size="10" font-weight="800" fill="#23354e">N</text><path d="m17 12 8 21-8-5-8 5z" fill="#fa4646"/><path d="m17 12 8 21-8-5z" fill="#b82432"/></svg></button>
+ <div class="controls"><button id="plus" aria-label="Zoom in"><i data-i="Plus"></i></button><button id="minus" aria-label="Zoom out"><i data-i="Minus"></i></button></div>
+ <div class="controls"><button id="fit" aria-label="Fit flight plan"><i data-i="Focus"></i></button><button id="locate" aria-label="Show my location"><i data-i="LocateFixed"></i></button><button id="measure" aria-label="Measure distance"><i data-i="Ruler"></i></button><button id="expand" aria-label="Toggle fullscreen"><i data-i="Maximize"></i></button></div>
+</aside>
+<div id="quick" class="sheet"><button data-map="terrain" class="active"><div></div>Terrain</button><button data-map="imagery"><div></div>Satellite</button><button data-map="sectional"><div></div>Sectional</button><button data-map="cultural"><div></div>Cultural</button></div>
+<div id="pitch" class="sheet" hidden><i data-i="Mountain"></i><label for="angle">Pitch</label><input type="range" min="0" max="75" id="angle" value="55"><output>55°</output></div>
+<div id="toast" hidden></div>
+<div id="credits"><span id="source"></span> · <a href="https://ourairports.com/data/" target="_blank" rel="noopener">OurAirports</a></div>
+</main>
+<footer>
+ <button id="coords" title="Copy latitude and longitude"><i data-i="Crosshair"></i><span></span></button>
+ <span id="elevation"></span><span id="tile"></span>
+ <span class="notice">NOT FOR NAVIGATION</span>
+ <div id="scale"></div>
+</footer>
+<input type="file" id="import" accept=".json" hidden>
+<script type="module" src="app.js"></script>
+</body></html>

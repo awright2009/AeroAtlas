@@ -1,0 +1,49 @@
+# AeroAtlas
+
+A local 2D and 3D map viewer for the contiguous US with a VFR planning worksheet, airport search and experimental airport models. **For development only. Never use it for navigation, flight decisions or taxi guidance.** Charts are a fixed October 29, 2026 snapshot. Data can be incomplete, out of date or misaligned.
+
+## Run locally
+
+1. Download the source and extract it, or clone the repository. Install Python 3.11 or 3.12.
+2. Obtain **Starter.zip** separately from the maintainer. Keep the data ZIPs intact. Place Starter.zip in an AeroAtlas-Data folder inside the checkout. Optional degree ZIPs can sit beside Starter.zip or in subfolders. For Dallas–Fort Worth add **n33w098.zip** and **n34w098.zip**.
+3. From the checkout on Windows run
+
+```bat
+py -3 -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+Start-AeroAtlas.cmd
+```
+
+For data on another drive run `Start-AeroAtlas.cmd "G:\AeroAtlas\AeroAtlas-Data"` instead. On Linux or macOS run
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python tools/offline.py
+```
+
+Set AEROATLAS_DATA to override the directory on any system. The server opens the viewer on loopback. To choose a port and skip browser launch pass a port number to tools/offline.py. Stop with Ctrl+C. Internet access is needed for initial dependency installation. The viewer then reads local assets. Use a WebGL 2 browser. Saved routes are browser-local and tied to the port. Export important routes before moving installations.
+
+## Explore
+
+Search T76 (Rhome Meadows), E58 (Bird Dog Airfield), or decimal latitude and longitude. Layers includes grass and private-field filters. Cultural offers T67, KFTW, KAFW, 52F, KLUD and KXBP. Compare imagery and vectors, switch to 3D or export GeoJSON. Heights default to an assumed six metres. Connected roofs may form a single polygon. Some runway endpoints and buildings are estimates. Imagery dates differ from the runway records.
+
+## Updating coverage
+
+Stop the server, replace only changed ZIPs, then restart and refresh. Keep one copy per filename. For a manifest check compare the SHA-256 of each downloaded file with its entry in manifest.json from the pack publisher.
+
+- Starter contains overview imagery and terrain through zoom 9, sectional overviews through zoom 8 and limited vector coverage.
+- Each degree ZIP uses its northwest corner. n33w098 covers 32–33° N and 98–97° W. Regional packs include intersecting XYZ imagery and chart tiles and a USGS one-arc-second GeoTIFF where available. Border tiles overlap for independent use. Both DFW packs include all six airfield models.
+- Rasterio reads the stored GeoTIFF directly from the ZIP and generates high zoom Terrarium tiles on demand. Missing grids use lower resolution terrain. Zooming in cannot add detail outside downloaded coverage.
+- The loopback interface serves /xyz/{layer}/{z}/{x}/{y} for dem, imagery, osm and sectional. See data/tiles.json and tools/atlas_tile.hpp for XYZ and C++ coordinate conversion. Run node tools/test-flight.mjs for worksheet tests.
+- Maintainers can run `python tools/publish_data.py LIBRARY SOURCE_VIEWER` against a raw library with data/{dem,sectional,imagery} and 3dep, plus a full source viewer with data/osm and data/cultural. The small checkout alone does not contain those inputs. The publisher skips unchanged inputs and writes separate ZIPs and a manifest in LIBRARY/AeroAtlas-Data.
+
+Airport data combines [FAA NASR](https://www.faa.gov/air_traffic/flight_info/aeronav/aero_data/NASR_Subscription/2026-11-26/) and OurAirports. Cultural geometry includes OpenStreetMap-derived features under [ODbL](https://opendatacommons.org/licenses/odbl/1-0/) and imagery-based estimates. Elevation uses [USGS 3DEP](https://www.usgs.gov/3d-elevation-program) and Mapzen overview data.
+
+## Sources and credits
+
+
+- [OpenFreeMap](https://openfreemap.org/) and [OpenMapTiles](https://openmaptiles.org/) with © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL.
+- [Mapzen terrain tiles](https://registry.opendata.aws/terrain-tiles/) and [elevation source credits](https://github.com/tilezen/joerd/blob/master/docs/attribution.md). The viewer also uses relief derived from these elevations.
+- [USGS The National Map](https://www.usgs.gov/faqs/what-are-base-map-services-or-urls-used-national-map) imagery, [OurAirports](https://ourairports.com/data/) airport subset and [FAA sectionals](https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/vfr/).
+- See vendor for bundled library, icon and font licenses. Retain attribution when redistributing and check provider terms before expanding caches.
