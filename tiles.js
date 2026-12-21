@@ -57,15 +57,50 @@ export async function sample(lat,lon,z){
  const n=2**level, u=(lon+180)/360*n,v=(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)*.5*n
  return h[Math.min(255,Math.floor((v-y)*256))*256+Math.min(255,Math.floor((u-x)*256))]
 }
+// Restore local contrast lost when the chart pyramid was reduced. Keep alpha intact.
+async function chartDetail(buf,signal){
+ const image=await createImageBitmap(new Blob([buf]))
+ try{
+  signal.throwIfAborted()
+  const {width:w,height:h}=image
+  const ctx=new OffscreenCanvas(w,h).getContext('2d',{willReadFrequently:true})
+  ctx.drawImage(image,0,0)
+  const pixels=ctx.getImageData(0,0,w,h),p=pixels.data
+  ctx.filter='blur(1.35px)'
+  ctx.drawImage(image,0,0)
+  const soft=ctx.getImageData(0,0,w,h).data
+  for(let i=0;i<p.length;i+=4){
+   if(p[i+3]!==255)continue
+   const diff=(p[i]-soft[i])*.3+(p[i+1]-soft[i+1])*.59+(p[i+2]-soft[i+2])*.11
+   const lift=Math.max(-48,Math.min(38,diff*.95))
+   p[i]+=lift;p[i+1]+=lift;p[i+2]+=lift
+  }
+  ctx.putImageData(pixels,0,0)
+  return (await ctx.canvas.convertToBlob({type:'image/png'})).arrayBuffer()
+ }finally{image.close()}
+}
 maplibregl.addProtocol('atlas',async ({url},abort)=>{
  const [kind,...args]=url.substring(8).split('/'),[z,x,y]=args.map(Number)
  if(kind==='relief')return {data:await paint(z,x,y)}
  if(kind==='dem')return {data:(await dem(z,x,y)).buf.slice(0)}
- return {data:await raw(kind,z,x,y,abort.signal)}
+ const buf=await raw(kind,z,x,y,abort.signal)
+ if(offline&&kind==='sectional'&&z>=8)return {data:await chartDetail(buf,abort.signal)}
+ return {data:buf}
 })
+// Sample a finer level before reduction so fine chart strokes survive fractional zoom.
+function displaySize(kind){
+ const size=layers[kind].tileSize
+ if(kind==='relief')return 200
+ if(offline&&(kind==='sectional'||kind==='imagery'))return size/2
+ return size
+}
+export function rasterLevel(kind,zoom){
+ const layer=layers[kind==='relief'?'dem':kind]
+ return Math.max(layer.minzoom||0,Math.min(layer.maxzoom,Math.round(zoom+Math.log2(512/displaySize(kind)))))
+}
 function source(kind){
  const {type,tileSize,minzoom=0,maxzoom,bounds,encoding}=layers[kind==='relief'?'dem':kind]
- return {type:kind==='relief'?'raster':type,tiles:['atlas://'+kind+'/{z}/{x}/{y}'],minzoom,maxzoom,...(bounds?{bounds}:{}),...(type!=='vector'?{tileSize:kind==='relief'?200:tileSize}:{}),...(kind==='dem'?{encoding}:{})}
+ return {type:kind==='relief'?'raster':type,tiles:['atlas://'+kind+'/{z}/{x}/{y}'],minzoom,maxzoom,...(bounds?{bounds}:{}),...(type!=='vector'?{tileSize:displaySize(kind)}:{}),...(kind==='dem'?{encoding}:{})}
 }
 export const demSource=()=>source('dem')
 const cls=(...arr)=>['in',['get','class'],['literal',arr]]

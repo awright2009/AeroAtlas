@@ -1,6 +1,6 @@
 import {culture,hasCulture} from './cultural.js'
 import {planner} from './flight.js'
-import {layers,style,demSource,tile,sample,offline,origin} from './tiles.js'
+import {rasterLevel,layers,style,demSource,tile,sample,offline,origin} from './tiles.js'
 const $=q=>document.querySelector(q), $$=q=>[...document.querySelectorAll(q)]
 const icon=(name,size=18)=>'<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">'+icons[name].map(([tag,attr])=>'<'+tag+' '+Object.entries(attr).map(([k,v])=>k+'="'+v+'"').join(' ')+'/>').join('')+'</svg>'
 const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
@@ -48,10 +48,9 @@ const start=()=>({center:[-119.935,39.108],zoom:initialZoom(),pitch:0,bearing:0,
 const map=new maplibregl.Map({container:'map',style,...start(),maxPitch:75,maxZoom:17,minZoom:offline?2:1.3,attributionControl:false,dragRotate:false,pitchWithRotate:false,renderWorldCopies:false,canvasContextAttributes:{antialias:true}})
 map.setPadding(start().padding)
 const showCulture=culture(map)
-let beforeCulture
 map.touchZoomRotate.disableRotation()
 map.on('error',e=>{console.warn(e.error?.message);if(e.sourceId==='imagery'&&mode==='imagery')toast('Imagery unavailable here. Try Terrain.')})
-if(offline){document.title='AeroAtlas · Offline USA';$('#quick').insertAdjacentHTML('afterbegin','<button id="usa">Lower 48</button>');$('#usa').onclick=()=>{if(mode==='cultural')switchMap('terrain',false);plan(false);mode3(false);map.stop();map.setPitch(0);map.setPadding({left:0,top:0,bottom:0,right:0});map.fitBounds([[-125,24],[-66,50]],{padding:{top:38,bottom:122,left:38,right:86},bearing:0,pitch:0,duration:750})}}
+if(offline){document.title='AeroAtlas · Offline USA';$('#quick').insertAdjacentHTML('afterbegin','<button id="usa">Lower 48</button>');$('#usa').onclick=()=>{plan(false);mode3(false);map.stop();map.setPitch(0);map.setPadding({left:0,top:0,bottom:0,right:0});map.fitBounds([[-125,24],[-66,50]],{padding:{top:38,bottom:122,left:38,right:86},bearing:0,pitch:0,duration:750})}}
 function plan(open){$('#plan').hidden=!open;$('#planToggle').classList.toggle('on',open);$('#options').hidden=true;if(open&&mobile())panel('')}
 plan(!mobile())
 const geo=features=>({type:'FeatureCollection',features})
@@ -84,7 +83,11 @@ function marker(a,selected,index){
 }
 function refreshMarkers(){
  navs.forEach(m=>m.remove());navs=[]
- if(mode==='cultural'||!airOn||map.getZoom()<4)return
+ if(!airOn||map.getZoom()<4)return
+ if(mode==='cultural'){
+  if(map.getZoom()<12)for(const a of airports)if(hasCulture(a.code)&&map.getBounds().contains(pos(a)))navs.push(marker(a,false))
+  return
+ }
  const b=map.getBounds(),z=map.getZoom(),used=flightOn?route.map(a=>map.project(pos(a))):[]
  const c=map.getCenter()
  const candidates=airports.filter(a=>b.contains(pos(a))&&(!turfOnly||a.turf)&&(privateOn||a.use!=='PR')&&(turfOnly||z>=7.5||a.type!=='s')&&(turfOnly||z>=6||a.type==='l')&&(!flightOn||!route.some(r=>r.code===a.code)))
@@ -134,11 +137,10 @@ $('#waypoints').onclick=e=>{
  else{let i=+btn.dataset.fly;go(route[i],i)}
 }
 function go(a,i){
- if(mode==='cultural')switchMap('terrain',false)
  endTool();closeSearch();panel('')
  if(mobile())plan(false)
  if(mode==='sectional'&&!inChart(a))switchMap('terrain',false)
- map.easeTo({center:pos(a),zoom:Math.max(9,map.getZoom()),padding:{left:!mobile()&&!$('#plan').hidden?315:0,right:0,bottom:0,top:0},duration:550})
+ map.easeTo({center:pos(a),zoom:Math.max(mode==='cultural'&&hasCulture(a.code)?14:9,map.getZoom()),padding:{left:!mobile()&&!$('#plan').hidden?315:0,right:0,bottom:0,top:0},duration:550})
  details(a,i)
 }
 function choose(a,i){
@@ -154,8 +156,8 @@ function append(a){
  $('#waypoints').scrollTop=$('#waypoints').scrollHeight
 }
 function xyz(a){
- if(mode==='cultural')return tile(a.lat,a.lon,16).join(' / ')
- const z=map.getZoom(),k=mode==='sectional'?Math.max(layers.sectional.minzoom,Math.min(layers.sectional.maxzoom,Math.round(z))):mode==='imagery'?Math.min(layers.imagery.maxzoom,Math.round(z+1)):Math.min(layers.dem.maxzoom,Math.round(z+Math.log2(512/200)))
+ if(mode==='cultural')return tile(a.lat,a.lon,showCulture.level(a.lat,a.lon)).join(' / ')
+ const k=rasterLevel(mode==='sectional'||mode==='imagery'?mode:'relief',map.getZoom())
  return tile(a.lat,a.lon,k).join(' / ')
 }
 function details(a,i){
@@ -164,7 +166,7 @@ function details(a,i){
  if(entry&&leg(a,entry).nm<.5)a={...entry,...a}
  const buttons='<div class="actions">'+(i==null?'<button class="primary" id="put">'+icon('Plus',16)+'Add to route</button>':'<button class="outlined" id="up" aria-label="Move up" '+(i===0?'disabled':'')+'>'+icon('ArrowUp',16)+'</button><button class="outlined" id="down" aria-label="Move down" '+(i===route.length-1?'disabled':'')+'>'+icon('ArrowDown',16)+'</button><button class="outlined" id="remove">Remove</button>')+'<button class="tiny" id="copy" title="Copy coordinates">'+icon('Crosshair',16)+'</button></div>'
  popup=new maplibregl.Popup({offset:15,maxWidth:'275px',focusAfterOpen:false,closeOnClick:false}).setLngLat(pos(a)).setHTML('<h2>'+esc(a.code||'Map point')+'</h2><p>'+esc(a.name===coords(a)?'':a.name||'')+'</p><p>'+coords(a)+'</p><p class="caption">XYZ &nbsp;'+xyz(a)+'</p>'+(a.ft!=null?'<p>Elevation '+a.ft.toLocaleString()+' ft</p>':'')+runwayInfo(a)+(hasCulture(a.code)?'<button class="outlined" id="exploreAir">Explore airfield</button>':'')+buttons).addTo(map)
- if($('#exploreAir'))$('#exploreAir').onclick=()=>{closePop();switchMap('cultural',true,a.code)}
+ if($('#exploreAir'))$('#exploreAir').onclick=()=>{closePop();switchMap('cultural');map.easeTo({center:pos(a),zoom:14,duration:550})}
  $('#copy').onclick=()=>copy(a)
  if(i==null)$('#put').onclick=()=>append(a)
  else{
@@ -188,7 +190,6 @@ function toolTip(){
  $('#done').onclick=endTool
 }
 function fit(){
- if(mode==='cultural')switchMap('terrain',false)
  if(!route.length)return toast('Add a waypoint first')
  if(mobile())plan(false)
  if(mode==='sectional'&&route.some(a=>!inChart(a)))switchMap('terrain',false)
@@ -285,30 +286,19 @@ function visibility(){
   if(map.getLayer(layer.id))map.setLayoutProperty(layer.id,'visibility',on?'visible':'none')
  }
 }
-function switchMap(m,move=true,code){
+function switchMap(m,move=true){
  if (mobile())plan(false)
- if(m==='cultural'&&mode===m){showCulture(true,is3d,true,code);return}
  if(m===mode&&!(m==='sectional'&&!inChart(current())))return
  const was=mode;mode=m;closePop();visibility()
- if(m==='cultural'){
-  beforeCulture={center:map.getCenter(),zoom:map.getZoom(),bearing:map.getBearing(),padding:map.getPadding(),panel:!$('#plan').hidden}
-  panel('');plan(false)
- }
+ if(m==='cultural'){panel('');plan(false)}
  if(is3d&&m==='cultural')map.setTerrain(null)
  if(is3d&&was==='cultural')map.setTerrain({source:'terrain',exaggeration:exag})
- showCulture(m==='cultural',is3d,true,code)
- if(was==='cultural'&&beforeCulture){
-  const {panel:open,...camera}=beforeCulture
-  if(open)plan(true)
-  if(move)map.easeTo({...camera,pitch:is3d?+$('#angle').value:0,duration:650})
-  else map.setPadding(camera.padding)
-  beforeCulture=null
- }
+ showCulture(m==='cultural',is3d)
  refreshMarkers()
  if(m==='sectional'&&!inChart(current())&&move&&was!=='cultural'){
   lastView={center:map.getCenter(),zoom:map.getZoom(),bearing:map.getBearing(),pitch:map.getPitch()}
   map.easeTo({center:[-97.05,32.9],zoom:Math.max(8.5,initialZoom()-.07),bearing:0,duration:750})
- }else if(was==='sectional'&&lastView&&move&&inChart(current()))map.easeTo({...lastView,pitch:is3d?+$('#angle').value:0,duration:650})
+ }else if(was==='sectional'&&m!=='cultural'&&lastView&&move&&inChart(current()))map.easeTo({...lastView,pitch:is3d?+$('#angle').value:0,duration:650})
  if(m!=='sectional')lastView=null
  if(m==='sectional')toast(offline?'FAA · Local mosaic · 29 Oct – 24 Dec 2026':'Dallas–Fort Worth · FAA sample · 29 Oct – 24 Dec 2026')
  $$('[data-map]').forEach(b=>b.classList.toggle('active',b.dataset.map===mode))

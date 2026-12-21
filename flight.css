@@ -49,5 +49,4 @@
 @media(min-width:741px){.maincard{max-height:calc(100% - 134px)}}
 
 .air.turf{border-color:#c7ffcf;background:#125541;color:#ecfff2}.air.restricted{border-style:dashed}
-#airSite{font:inherit;font-weight:600;color:inherit;background:transparent;border:0;min-width:0;max-width:69%}#airSite option{color:#162d46;background:white}
 #exploreAir{margin:6px 0;padding:6px 10px}.rwy{font-size:12px;line-height:1.45}
