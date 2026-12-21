@@ -10,6 +10,8 @@ import numpy as np,rasterio
 from PIL import Image
 from rasterio.warp import reproject,Resampling
 from rasterio.transform import from_bounds
+sys.path.insert(0,str(site/'tools'))
+import references
 os.chdir(site)
 data=Path('data')
 elev=root/'3dep'
@@ -77,6 +79,7 @@ class Files(SimpleHTTPRequestHandler):
         self.wfile.write(b)
     def do_GET(self):
         path=urlsplit(self.path).path
+        if references.serve(self,path):return
         if path=='/library.json':
             info=dict(total=1161,grids=len(packs.grids),charts=37,pyramid=True)
             return self.sendbytes(json.dumps(info).encode(),'application/json','local')

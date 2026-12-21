@@ -1,3 +1,4 @@
+import {references} from './references.js'
 import {culture,hasCulture} from './cultural.js'
 import {planner} from './flight.js'
 import {rasterLevel,layers,style,demSource,tile,sample,offline,origin} from './tiles.js'
@@ -19,7 +20,7 @@ const airports=db.map(([code,name,lat,lon,ft,type,iata,city,old,lid,state,use,ru
 const airInfo=a=>[a.city,a.state,a.use==='PR'?'Private use':a.use==='PU'?'Public use':'',a.turf?'Grass':''].filter(Boolean).join(' · ')
 function runwayInfo(a){
  if(!a?.use)return ''
- return '<p>'+esc(airInfo(a))+'</p>'+a.runways.map(([id,len,width,surface])=>'<p class="rwy">'+esc(id)+' · '+esc(len||'?')+' × '+esc(width||'?')+' ft · '+esc(surface.replace('TURF','Turf'))+'</p>').join('')+'<p class="caption">FAA NASR · 26 Nov 2026</p>'
+ return '<p>'+esc(airInfo(a))+'</p><details class="runwayList"><summary>Runways ('+a.runways.length+')</summary>'+a.runways.map(([id,len,width,surface])=>'<p class="rwy">'+esc(id)+' · '+esc(len||'?')+' × '+esc(width||'?')+' ft · '+esc(surface.replace('TURF','Turf'))+'</p>').join('')+'<p class="caption">FAA NASR · 26 Nov 2026</p></details>'
 }
 const aliases=new Map(db.filter(a=>a[8]).map(a=>[a[8],a[0]]))
 const lookup=new Map(airports.map(a=>[a.code,a]))
@@ -165,7 +166,14 @@ function details(a,i){
  const entry=lookup.get(a.code)
  if(entry&&leg(a,entry).nm<.5)a={...entry,...a}
  const buttons='<div class="actions">'+(i==null?'<button class="primary" id="put">'+icon('Plus',16)+'Add to route</button>':'<button class="outlined" id="up" aria-label="Move up" '+(i===0?'disabled':'')+'>'+icon('ArrowUp',16)+'</button><button class="outlined" id="down" aria-label="Move down" '+(i===route.length-1?'disabled':'')+'>'+icon('ArrowDown',16)+'</button><button class="outlined" id="remove">Remove</button>')+'<button class="tiny" id="copy" title="Copy coordinates">'+icon('Crosshair',16)+'</button></div>'
- popup=new maplibregl.Popup({offset:15,maxWidth:'275px',focusAfterOpen:false,closeOnClick:false}).setLngLat(pos(a)).setHTML('<h2>'+esc(a.code||'Map point')+'</h2><p>'+esc(a.name===coords(a)?'':a.name||'')+'</p><p>'+coords(a)+'</p><p class="caption">XYZ &nbsp;'+xyz(a)+'</p>'+(a.ft!=null?'<p>Elevation '+a.ft.toLocaleString()+' ft</p>':'')+runwayInfo(a)+(hasCulture(a.code)?'<button class="outlined" id="exploreAir">Explore airfield</button>':'')+buttons).addTo(map)
+ popup=new maplibregl.Popup({offset:15,maxWidth:'310px',focusAfterOpen:false,closeOnClick:false}).setLngLat(pos(a)).setHTML('<h2>'+esc(a.code||'Map point')+'</h2><p>'+esc(a.name===coords(a)?'':a.name||'')+'</p><p>'+coords(a)+'</p><p class="caption">XYZ &nbsp;'+xyz(a)+'</p>'+(a.ft!=null?'<p>Elevation '+a.ft.toLocaleString()+' ft</p>':'')+(entry&&leg(a,entry).nm<.5?'<div class="refLinks">Checking airport references…</div>':'')+runwayInfo(a)+(hasCulture(a.code)?'<button class="outlined" id="exploreAir">Explore airfield</button>':'')+buttons).addTo(map)
+ const links=popup.getElement().querySelector('.refLinks')
+ if(links){
+  const active=popup
+  const resize=()=>{if(active.isOpen())active.setLngLat(active.getLngLat())}
+  references(links,a.code).then(resize)
+  active.getElement().querySelector('.runwayList')?.addEventListener('toggle',resize)
+ }
  if($('#exploreAir'))$('#exploreAir').onclick=()=>{closePop();switchMap('cultural');map.easeTo({center:pos(a),zoom:14,duration:550})}
  $('#copy').onclick=()=>copy(a)
  if(i==null)$('#put').onclick=()=>append(a)
@@ -240,7 +248,7 @@ function panel(kind){
  closePop()
  const title={settings:'Settings',layers:'Map layers',files:'Saved routes'}[kind]
  let b='<div class="title"><h2>'+title+'</h2><button id="exitPanel" aria-label="Close panel">'+icon('X')+'</button></div>'
- if(kind==='layers')b+=['terrain','imagery','sectional','cultural'].map((m,i)=>'<button data-base="'+m+'" class="item '+(mode===m?'active':'')+'">'+icon(['Mountain','Satellite','Map','Grid2x2'][i])+'<div class="body"><strong>'+['Terrain','Satellite','FAA sectional','Cultural'][i]+'</strong><small>'+['Elevation, roads and water','USGS imagery · US only',offline?'Lower 48 · 29 Oct 2026':'Dallas–Fort Worth · 29 Oct 2026','6 airports · Roofs, lines and points'][i]+'</small></div>'+(mode===m?icon('Check'):'')+'</button>').join('')+check('air','Airport markers',airOn)+check('grass','Grass strips only',turfOnly)+check('private','Include private fields',privateOn)+check('flight','Flight path',flightOn)+check('names','Place names',labels)+check('lines','Latitude / longitude grid',grid)+'<p class="caption">The FAA edition is fixed. Check for gaps along sheet edges. Airport symbols and route lines are independent overlays.</p>'
+ if(kind==='layers')b+=['terrain','imagery','sectional','cultural'].map((m,i)=>'<button data-base="'+m+'" class="item '+(mode===m?'active':'')+'">'+icon(['Mountain','Satellite','Map','Grid2x2'][i])+'<div class="body"><strong>'+['Terrain','Satellite','FAA sectional','Cultural'][i]+'</strong><small>'+['Elevation, roads and water','USGS imagery · US only',offline?'Lower 48 · 29 Oct 2026':'Dallas–Fort Worth · 29 Oct 2026','14 airports · Roofs, lines and points'][i]+'</small></div>'+(mode===m?icon('Check'):'')+'</button>').join('')+check('air','Airport markers',airOn)+check('grass','Grass strips only',turfOnly)+check('private','Include private fields',privateOn)+check('flight','Flight path',flightOn)+check('names','Place names',labels)+check('lines','Latitude / longitude grid',grid)+'<p class="caption">The FAA edition is fixed. Check for gaps along sheet edges. Airport symbols and route lines are independent overlays.</p>'
  if(kind==='settings')b+=menuBtn('log','Route','Aircraft & navigation log')+'<label class="row">3D relief ×<input type="number" id="exag" min="1" max="4" step=".1" value="'+exag+'"></label>'+menuBtn('files','FolderOpen','Saved routes')+menuBtn('load','Upload','Import route')+menuBtn('home','Mountain','Lake Tahoe example')+menuBtn('dfw','Map','Dallas–Fort Worth example')+'<p class="caption">Distances use great-circle calculations. Courses are true. Times use the nav log and assume steady conditions per leg. Coordinates use WGS84 latitude, longitude.</p><p class="caption">Experimental viewer only. Never use for flight navigation. Terrain may be exaggerated.</p>'
  if(kind==='files')b+=saved.map((s,i)=>'<div class="row"><button class="item" data-open="'+i+'"><div class="body"><strong>'+esc(s.title)+'</strong><small>'+total(s.waypoints).toFixed(1)+' NM</small></div></button><button class="tiny" data-delete="'+i+'" aria-label="Delete route">'+icon('Trash2',16)+'</button></div>').join('')+(!saved.length?'<p class="empty">No routes saved in this browser.</p>':'')+menuBtn('load','Upload','Import route')+menuBtn('home','Mountain','Lake Tahoe example')+menuBtn('dfw','Map','Dallas–Fort Worth example')
  if(offline&&kind==='layers')b+='<p id="capacity" class="caption">Checking local coverage…</p>'
@@ -385,7 +393,13 @@ $('#expand').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
 document.onfullscreenchange=()=>$('#expand').innerHTML=icon(document.fullscreenElement?'Minimize':'Maximize')
 $('#locate').onclick=()=>navigator.geolocation?navigator.geolocation.getCurrentPosition(({coords:c})=>go({lat:c.latitude,lon:c.longitude,name:'My location'}),()=>toast('Location unavailable. Enter latitude, longitude in search.'),{timeout:9000}):toast('Location needs HTTPS or localhost.')
 $('#quick').onclick=e=>{let m=e.target.closest('button')?.dataset.map;if(m)switchMap(m)}
-map.on('click',e=>{if(popup?.isOpen()){closePop();return}choose({lat:e.lngLat.lat,lon:e.lngLat.lng})})
+map.on('click',e=>{if(popup?.isOpen()){closePop();return}
+ if(mode==='cultural'&&!tool&&map.getLayer('boundaryT')){
+  const f=map.queryRenderedFeatures(e.point,{layers:['airHit','roofFill','blocksT','pathsT','nodesT']})[0]
+  const site=lookup.get(f?.properties.airport)
+  if(site){details(site);return}
+ }
+ choose({lat:e.lngLat.lat,lon:e.lngLat.lng})})
 map.on('mousemove',e=>readout({lat:e.lngLat.lat,lon:e.lngLat.lng}))
 map.on('move',()=>{$('#north svg').style.transform='rotate('+(-map.getBearing())+'deg)';readout(current());scale()})
 map.on('pitch',()=>{if(is3d){$('#angle').value=Math.round(map.getPitch());$('#pitch output').textContent=$('#angle').value+'°'}})

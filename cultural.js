@@ -9,26 +9,27 @@ export function culture(map){
  box.innerHTML='<div><strong>Airfield features</strong><button id="reframe">Show all</button></div><small id="siteCount"></small><div class="ck"><label><input type="checkbox" id="roofs" checked> Roofs</label><label><input type="checkbox" id="linesT" checked> Airfield</label><label><input type="checkbox" id="pts" checked> Points</label></div><div><label for="heightT">Assumed height</label><input id="heightT" type="range" min="2" max="30" value="6"><output id="heightV">6 m</output></div><div><button id="compareT">Imagery only</button><a id="geoFile">GeoJSON ↓</a></div><small>Estimated shapes · Not for taxi guidance</small>'
  document.querySelector('main').append(box)
  let on=false,three=false,compare=false,started=false
- const sites=new Map(),photos=new Set(),bounds=new maplibregl.LngLatBounds()
- const kinds=['boundaryT','surfaceT','roofFill','roofEdge','blocksT','pathsT','nodesT']
+ const chunks=new Map(),sites=new Map(),photos=new Set(),bounds=new maplibregl.LngLatBounds()
+ const kinds=['airHit','boundaryT','surfaceT','roofFill','roofEdge','blocksT','pathsT','nodesT']
  function init(){
   if(map.getSource('trace'))return
   map.addSource('trace',{type:'geojson',data:{type:'FeatureCollection',features:[]},maxzoom:19,tolerance:0})
   function layer(id,type,types,paint){
    map.addLayer({id,type,minzoom:id==='nodesT'?12:0,source:'trace',filter:['in',['get','kind'],['literal',types.split(' ')]],paint})
   }
+  layer('airHit','fill','boundary',{'fill-opacity':0})
   layer('boundaryT','line','boundary',{'line-color':'#fff','line-width':1.8,'line-dasharray':[3,3]})
   layer('surfaceT','fill','apron helipad',{'fill-color':'#ffcd73','fill-opacity':.24})
   layer('roofFill','fill','roof',{'fill-color':'#1adadd','fill-opacity':.45})
   layer('roofEdge','line','roof',{'line-color':'#093c57','line-width':1.2})
   layer('blocksT','fill-extrusion','roof',{'fill-extrusion-color':'#76e2ee','fill-extrusion-height':6,'fill-extrusion-opacity':.96,'fill-extrusion-vertical-gradient':true})
   layer('pathsT','line','runway taxiway',{'line-color':['match',['get','kind'],'runway','#fff','#ffce56'],'line-width':['match',['get','kind'],'runway',3,1.6]})
-  layer('nodesT','circle','junction end pad',{'circle-color':'#ff843d','circle-stroke-color':'white','circle-stroke-width':1.3,'circle-radius':['match',['get','kind'],'junction',2.5,5]})
+  layer('nodesT','circle','junction end pad gate',{'circle-color':'#ff843d','circle-stroke-color':'white','circle-stroke-width':1.3,'circle-radius':['match',['get','kind'],'junction',2.5,'gate',2,5]})
  }
  function show(){
   if(!map.getSource('trace'))return
   const roof=$('roofs').checked,air=$('linesT').checked
-  const flags=[air,air,roof&&!three,roof&&!three,roof&&three,air,$('pts').checked]
+  const flags=[true,air,air,roof&&!three,roof&&!three,roof&&three,air,$('pts').checked]
   for(const id of photos)if(map.getLayer(id))map.setLayoutProperty(id,'visibility',on?'visible':'none')
   kinds.forEach((id,i)=>map.setLayoutProperty(id,'visibility',on&&!compare&&flags[i]?'visible':'none'))
   map.setPaintProperty('blocksT','fill-extrusion-height',+$('heightT').value)
@@ -54,6 +55,10 @@ export function culture(map){
     const data=await response.json()
     const frame=[lon(x),lat(v+1),lon(u+1),lat(y)]
     sites.set(code,{x,y,u,v,frame})
+    for(let i=x;i<=u;i+=6)for(let j=y;j<=v;j+=6){
+     const right=Math.min(u,i+5),bottom=Math.min(v,j+5)
+     chunks.set(code+'-'+i+'-'+j,{x:i,y:j,u:right,v:bottom,frame:[lon(i),lat(bottom+1),lon(right+1),lat(j)]})
+    }
     bounds.extend([frame[0],frame[1]]);bounds.extend([frame[2],frame[3]])
     for(const f of data.features){
      f.properties.airport=code
@@ -94,7 +99,7 @@ export function culture(map){
  function updatePhotos(){
   if(!on||map.getZoom()<10)return
   const b=map.getBounds()
-  for(const [code,site] of sites){
+  for(const [code,site] of chunks){
    const [w,s,e,n]=site.frame,id='photo-'+code
    if(!photos.has(id)&&b.getWest()<e&&b.getEast()>w&&b.getNorth()>s&&b.getSouth()<n)photo(id,site)
   }
@@ -109,7 +114,7 @@ export function culture(map){
   show();updatePhotos()
  }
  toggle.level=(lat,lon)=>{
-  if(map.getZoom()>=10)for(const [code,{frame:[w,s,e,n]}] of sites){
+  if(map.getZoom()>=10)for(const [code,{frame:[w,s,e,n]}] of chunks){
    if(map.getLayer('photo-'+code)&&w<=lon&&lon<e&&s<=lat&&lat<n)return 16
   }
   return rasterLevel('imagery',map.getZoom())

@@ -26,14 +26,14 @@ Set AEROATLAS_DATA to override the directory on any system. The server opens the
 
 ## Explore
 
-Search T76 (Rhome Meadows), E58 (Bird Dog Airfield), or decimal latitude and longitude. Layers includes grass and private-field filters. Cultural offers T67, KFTW, KAFW, 52F, KLUD and KXBP. Compare imagery and vectors, switch to 3D or export GeoJSON. Heights default to an assumed six metres. Connected roofs may form a single polygon. Some runway endpoints and buildings are estimates. Imagery dates differ from the runway records.
+Search T76 (Rhome Meadows), E58 (Bird Dog Airfield), or decimal latitude and longitude. Layers includes grass and private-field filters. Cultural offers T67, KFTW, KAFW, 52F, KLUD, KXBP, KDFW, KADS, KRBD, KGPM, KGKY, KDAL, F46 and KDTO. Compare imagery and vectors, switch to 3D or export GeoJSON. Heights default to an assumed six metres. Connected roofs may form a single polygon. Some runway endpoints and buildings are estimates. Imagery dates differ from the runway records.
 
 ## Updating coverage
 
 Stop the server, replace only changed ZIPs, then restart and refresh. Keep one copy per filename. For a manifest check compare the SHA-256 of each downloaded file with its entry in manifest.json from the pack publisher.
 
 - Starter contains overview imagery and terrain through zoom 9, sectional overviews through zoom 8 and limited vector coverage.
-- Each degree ZIP uses its northwest corner. n33w098 covers 32–33° N and 98–97° W. Regional packs include intersecting XYZ imagery and chart tiles and a USGS one-arc-second GeoTIFF where available. Border tiles overlap for independent use. Both DFW packs include all six airfield models.
+- Each degree ZIP uses its northwest corner. n33w098 covers 32–33° N and 98–97° W. Regional packs include intersecting XYZ imagery and chart tiles and a USGS one-arc-second GeoTIFF where available. Border tiles overlap for independent use. Both DFW packs include all 14 airfield models in the updated G drive edition.
 - Rasterio reads the stored GeoTIFF directly from the ZIP and generates high zoom Terrarium tiles on demand. Missing grids use lower resolution terrain. Zooming in cannot add detail outside downloaded coverage.
 - The loopback interface serves /xyz/{layer}/{z}/{x}/{y} for dem, imagery, osm and sectional. See data/tiles.json and tools/atlas_tile.hpp for XYZ and C++ coordinate conversion. Run node tools/test-flight.mjs for worksheet tests.
 - Maintainers can run `python tools/publish_data.py LIBRARY SOURCE_VIEWER` against a raw library with data/{dem,sectional,imagery} and 3dep, plus a full source viewer with data/osm and data/cultural. The small checkout alone does not contain those inputs. The publisher skips unchanged inputs and writes separate ZIPs and a manifest in LIBRARY/AeroAtlas-Data.
@@ -47,3 +47,11 @@ Airport data combines [FAA NASR](https://www.faa.gov/air_traffic/flight_info/aer
 - [Mapzen terrain tiles](https://registry.opendata.aws/terrain-tiles/) and [elevation source credits](https://github.com/tilezen/joerd/blob/master/docs/attribution.md). The viewer also uses relief derived from these elevations.
 - [USGS The National Map](https://www.usgs.gov/faqs/what-are-base-map-services-or-urls-used-national-map) imagery, [OurAirports](https://ourairports.com/data/) airport subset and [FAA sectionals](https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/vfr/).
 - See vendor for bundled library, icon and font licenses. Retain attribution when redistributing and check provider terms before expanding caches.
+
+## Airport documents and observations
+
+Click an airport or select it in search. Available AF/D and taxi diagram links open a movable, resizable reader. Fullscreen and Open PDF are also available. Use a browser with its built-in PDF viewer enabled. Frequencies shows text extracted from the airport’s communications and weather blocks, with the original qualifiers. Extraction can miss symbols, formatting or entire entries. Verify against the current FAA publication.
+
+Set AEROATLAS_REFS to your local reference directory or place references beside the checkout. On this installation it is G:\AeroAtlas\references. The supported snapshot uses the [FAA Chart Supplement](https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/dafd/) archive DCS_20261029.zip and the [FAA d-TPP](https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/dtpp/) cycle 2612 d-TPP_Metafile.xml. Keep both in the reference directory. Run python tools/diagrams.py PATH_TO_REFERENCES to populate its 2612 subdirectory before going offline. These publications expire December 24, 2026 at 09:01 UTC. There is no automatic cycle update. The map runs without this optional library.
+
+Only clicking METAR requests the station from the [Aviation Weather Center](https://aviationweather.gov/data/api/). A station identifier may differ from the airport identifier. The server checks the station position and caches a result for 65 seconds. Reopen to refresh. Reports over 90 minutes old are flagged. The viewer does not substitute observations from nearby airports. An unavailable result is not an indication of safe conditions.
