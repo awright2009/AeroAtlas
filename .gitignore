@@ -8,3 +8,5 @@ AeroAtlas-Data/
 *.pem
 *.ppk
 *.log
+/data/naip/
+/data/imagery/

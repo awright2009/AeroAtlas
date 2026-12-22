@@ -1,7 +1,9 @@
-import {references} from './references.js'
-import {culture,hasCulture} from './cultural.js'
+import {base as dataBase,getData} from './endpoints.js'
+import {airspace} from './airspace.js'
+import {references} from './references.js?v=request'
+import {culture,hasCulture,closedSites} from './cultural.js?v=closed2'
 import {planner} from './flight.js'
-import {rasterLevel,layers,style,demSource,tile,sample,offline,origin} from './tiles.js'
+import {detailed,rasterLevel,layers,style,demSource,tile,sample,offline,origin} from './tiles.js?v=dates'
 const $=q=>document.querySelector(q), $$=q=>[...document.querySelectorAll(q)]
 const icon=(name,size=18)=>'<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">'+icons[name].map(([tag,attr])=>'<'+tag+' '+Object.entries(attr).map(([k,v])=>k+'="'+v+'"').join(' ')+'/>').join('')+'</svg>'
 const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
@@ -10,12 +12,18 @@ $$('[aria-label]').forEach(el=>el.title=el.getAttribute('aria-label'))
 $('#planToggle').title='Flight plan';$('#maps').title='Map layers'
 let timer,readTimer
 function toast(s){$('#toast').textContent=s;$('#toast').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('#toast').hidden=true,3800)}
-const db=await (await fetch('data/airports.json?v=3')).json()
+const db=await (await getData('data/airports.json?v=3')).json()
+// NASR heliports with Class D airspace omitted from the fixed-wing airport index.
+for(const site of [
+ ['KJSD','Sikorsky',41.24733333,-73.09776111,20.5,'s','','Stratford','','JSD','CT','PR'],
+ ['KMUI','Muir AHP (Fort Indiantown Gap)',40.43523025,-76.56863144,487.1,'s','','Fort Indiantown Gap','','MUI','PA','PR']
+])if(!db.some(a=>a[0]===site[0]))db.push(site)
 const normalize=s=>s.toLowerCase().replace(/[^a-z0-9]/g,'')
 const airports=db.map(([code,name,lat,lon,ft,type,iata,city,old,lid,state,use,runways=[],other,keywords])=>{
+ const paved=runways.some(w=>/ASPH|CONC|BITUM|PAVED|MACADAM|CEMENT/.test(w[3]))
  const turf=runways.some(w=>/TURF|GRASS/.test(w[3]))
  const search=normalize([code,name,iata,city,lid,state,other,keywords,turf?'grass turf':''].join(' '))
- return {code,name,lat,lon,ft,type,iata,city,lid,state,use,runways,turf,search}
+ return {code,name,lat,lon,ft,type,iata,city,lid,state,use,runways,turf,paved,search}
 })
 const airInfo=a=>[a.city,a.state,a.use==='PR'?'Private use':a.use==='PU'?'Public use':'',a.turf?'Grass':''].filter(Boolean).join(' · ')
 function runwayInfo(a){
@@ -24,6 +32,13 @@ function runwayInfo(a){
 }
 const aliases=new Map(db.filter(a=>a[8]).map(a=>[a[8],a[0]]))
 const lookup=new Map(airports.map(a=>[a.code,a]))
+for(const a of closedSites){
+ a.iata='';a.lid=a.ident
+ a.search=normalize([a.code,a.name,a.keywords,a.city,a.state,'closed'].join(' '))
+ lookup.set(a.code,a)
+}
+const searchable=[...airports,...closedSites]
+let closedOn=false,selectedClosed=''
 const pos=a=>[a.lon,a.lat]
 const dec=x=>x.toFixed(5)
 const coords=a=>dec(a.lat)+', '+dec(a.lon)
@@ -32,7 +47,7 @@ const byCodes=codes=>codes.map(id=>lookup.get(id))
 const tahoe=()=>byCodes(['KTRK','KCXP','KTVL'])
 const texas=()=>byCodes(['KFTW','KDTO','KADS'])
 const mobile=()=>innerWidth<=740
-let turfOnly=false,privateOn=true,route=tahoe(),mode='terrain',airOn=true,flightOn=true,grid=false,labels=true,tool='',measured=[],popup,markers=[],navs=[],readAt,known=[],saved=[],panelName='',is3d=false,lastView,custom=1,exag=1.8
+let grassOn=true,privateOn=true,route=[],mode='terrain',airOn=true,flightOn=true,grid=false,labels=true,tool='',measured=[],popup,markers=[],navs=[],readAt,known=[],saved=[],panelName='',is3d=false,lastView,custom=1,exag=1.8
 try{saved=JSON.parse(localStorage.getItem('atlas-routes')||'[]')}catch{}
 const rad=Math.PI/180
 function leg(a,b){
@@ -45,15 +60,17 @@ const nav=planner(()=>route,lengths,render,esc)
 const minutes=h=>{if(!Number.isFinite(h))return '—';let t=Math.round(h*60);return (t>=60?Math.floor(t/60)+'h ':'')+(t%60)+' min'}
 const bearing=n=>String(Math.round(n)%360).padStart(3,'0')+'°'
 const initialZoom=()=>Math.min(10.22,Math.max(7.5,Math.log2(Math.min((innerHeight-105)*.65*360*.775/.425,(innerWidth-(mobile()?70:420))*.78*360/.5)/512)))
-const start=()=>({center:[-119.935,39.108],zoom:initialZoom(),pitch:0,bearing:0,padding:{left:mobile()?0:300,top:0,right:0,bottom:0}})
+const start=()=>({center:pos(lookup.get('KDFW')),zoom:initialZoom(),pitch:0,bearing:0,padding:{left:0,top:0,right:0,bottom:0}})
 const map=new maplibregl.Map({container:'map',style,...start(),maxPitch:75,maxZoom:17,minZoom:offline?2:1.3,attributionControl:false,dragRotate:false,pitchWithRotate:false,renderWorldCopies:false,canvasContextAttributes:{antialias:true}})
 map.setPadding(start().padding)
-const showCulture=culture(map)
+const showCulture=culture(map,closeCulture)
+const cultureHistory=[]
+map.on('cultureupdate',()=>{if(mode==='cultural')refreshMarkers()})
 map.touchZoomRotate.disableRotation()
 map.on('error',e=>{console.warn(e.error?.message);if(e.sourceId==='imagery'&&mode==='imagery')toast('Imagery unavailable here. Try Terrain.')})
 if(offline){document.title='AeroAtlas · Offline USA';$('#quick').insertAdjacentHTML('afterbegin','<button id="usa">Lower 48</button>');$('#usa').onclick=()=>{plan(false);mode3(false);map.stop();map.setPitch(0);map.setPadding({left:0,top:0,bottom:0,right:0});map.fitBounds([[-125,24],[-66,50]],{padding:{top:38,bottom:122,left:38,right:86},bearing:0,pitch:0,duration:750})}}
 function plan(open){$('#plan').hidden=!open;$('#planToggle').classList.toggle('on',open);$('#options').hidden=true;if(open&&mobile())panel('')}
-plan(!mobile())
+plan(false)
 const geo=features=>({type:'FeatureCollection',features})
 const line=(coordinates)=>({type:'Feature',geometry:{type:'LineString',coordinates},properties:{}})
 function path(id,arr){map.getSource(id)?.setData(geo(arr.length>1?[line(arr.map(pos))]:[]))}
@@ -79,19 +96,31 @@ function marker(a,selected,index){
  el.title=a.code+' · '+a.name+' · '+airInfo(a)
  el.setAttribute('aria-label',el.title)
  el.innerHTML=(selected?'':icon('Plane',14))+'<span>'+esc(a.code)+'</span>'
+ if(a.closed){
+  el.className='air retired'
+  el.title='CLOSED · '+a.name
+  el.setAttribute('aria-label',el.title)
+  el.innerHTML='×<span>CLOSED</span>'
+ }
  el.onclick=e=>{e.stopPropagation();choose(a,index)}
  return new maplibregl.Marker({element:el}).setLngLat(pos(a)).addTo(map)
 }
 function refreshMarkers(){
  navs.forEach(m=>m.remove());navs=[]
- if(!airOn||map.getZoom()<4)return
- if(mode==='cultural'){
-  if(map.getZoom()<12)for(const a of airports)if(hasCulture(a.code)&&map.getBounds().contains(pos(a)))navs.push(marker(a,false))
-  return
- }
  const b=map.getBounds(),z=map.getZoom(),used=flightOn?route.map(a=>map.project(pos(a))):[]
  const c=map.getCenter()
- const candidates=airports.filter(a=>b.contains(pos(a))&&(!turfOnly||a.turf)&&(privateOn||a.use!=='PR')&&(turfOnly||z>=7.5||a.type!=='s')&&(turfOnly||z>=6||a.type==='l')&&(!flightOn||!route.some(r=>r.code===a.code)))
+ if((closedOn||selectedClosed)&&z>=8.5){
+  for(const a of closedSites){
+   if(!closedOn&&selectedClosed!==a.code)continue
+   if(!b.contains(pos(a)))continue
+   const p=map.project(pos(a))
+   if(used.some(q=>Math.abs(p.x-q.x)<60&&Math.abs(p.y-q.y)<45))continue
+   used.push(p);navs.push(marker(a,false))
+   if(navs.length>=65)break
+  }
+ }
+ if(!airOn||z<4||(mode==='cultural'&&z>=12))return
+ const candidates=airports.filter(a=>(mode!=='cultural'||hasCulture(a.code))&&b.contains(pos(a))&&(grassOn||!a.turf||a.paved)&&(privateOn||a.use!=='PR')&&(z>=7.5||a.type!=='s')&&(z>=6||a.type==='l')&&(!flightOn||!route.some(r=>r.code===a.code)))
  const rank=a=>(a.use==='PR'?3:a.type==='l'?0:a.type==='m'?1:2)
  const dist=a=>(a.lat-c.lat)**2+(a.lon-c.lng)**2
  candidates.sort((a,b)=>(z<10?rank(a)-rank(b):0)||dist(a)-dist(b))
@@ -137,7 +166,12 @@ $('#waypoints').onclick=e=>{
  if('remove' in btn.dataset)remove(+btn.dataset.remove)
  else{let i=+btn.dataset.fly;go(route[i],i)}
 }
+function focusClosed(a){
+ selectedClosed=a?.closed&&!closedOn?a.code:''
+ showCulture.closed(closedOn,selectedClosed)
+}
 function go(a,i){
+ focusClosed(a)
  endTool();closeSearch();panel('')
  if(mobile())plan(false)
  if(mode==='sectional'&&!inChart(a))switchMap('terrain',false)
@@ -150,6 +184,7 @@ function choose(a,i){
  details(a,i)
 }
 function append(a){
+ if(a.closed)return toast('This airfield is closed.')
  if(route.length>=50){toast('Limit of 50 waypoints');return}
  if(route.length&&leg(route.at(-1),a).nm<.001){toast('Already the last waypoint');return}
  if(!a.code){let code;do{code='WP'+String(custom++).padStart(2,'0')}while(route.some(r=>r.code===code));a={...a,code,name:coords(a)}}
@@ -165,8 +200,8 @@ function details(a,i){
  closePop()
  const entry=lookup.get(a.code)
  if(entry&&leg(a,entry).nm<.5)a={...entry,...a}
- const buttons='<div class="actions">'+(i==null?'<button class="primary" id="put">'+icon('Plus',16)+'Add to route</button>':'<button class="outlined" id="up" aria-label="Move up" '+(i===0?'disabled':'')+'>'+icon('ArrowUp',16)+'</button><button class="outlined" id="down" aria-label="Move down" '+(i===route.length-1?'disabled':'')+'>'+icon('ArrowDown',16)+'</button><button class="outlined" id="remove">Remove</button>')+'<button class="tiny" id="copy" title="Copy coordinates">'+icon('Crosshair',16)+'</button></div>'
- popup=new maplibregl.Popup({offset:15,maxWidth:'310px',focusAfterOpen:false,closeOnClick:false}).setLngLat(pos(a)).setHTML('<h2>'+esc(a.code||'Map point')+'</h2><p>'+esc(a.name===coords(a)?'':a.name||'')+'</p><p>'+coords(a)+'</p><p class="caption">XYZ &nbsp;'+xyz(a)+'</p>'+(a.ft!=null?'<p>Elevation '+a.ft.toLocaleString()+' ft</p>':'')+(entry&&leg(a,entry).nm<.5?'<div class="refLinks">Checking airport references…</div>':'')+runwayInfo(a)+(hasCulture(a.code)?'<button class="outlined" id="exploreAir">Explore airfield</button>':'')+buttons).addTo(map)
+ const buttons='<div class="actions">'+(a.closed?'':i==null?'<button class="primary" id="put">'+icon('Plus',16)+'Add to route</button>':'<button class="outlined" id="up" aria-label="Move up" '+(i===0?'disabled':'')+'>'+icon('ArrowUp',16)+'</button><button class="outlined" id="down" aria-label="Move down" '+(i===route.length-1?'disabled':'')+'>'+icon('ArrowDown',16)+'</button><button class="outlined" id="remove">Remove</button>')+'<button class="tiny" id="copy" title="Copy coordinates">'+icon('Crosshair',16)+'</button></div>'
+ popup=new maplibregl.Popup({offset:15,maxWidth:'310px',focusAfterOpen:false,closeOnClick:false}).setLngLat(pos(a)).setHTML('<h2>'+esc(a.closed?'CLOSED · '+a.ident:a.code||'Map point')+'</h2><p>'+esc(a.name===coords(a)?'':a.name||'')+'</p><p>'+coords(a)+'</p><p class="caption">XYZ &nbsp;'+xyz(a)+'</p>'+(a.ft!=null?'<p>Elevation '+a.ft.toLocaleString()+' ft</p>':'')+(a.closed?'<p>Historical reference only · OurAirports</p>'+(a.history?'<p><a href="'+esc(a.history)+'" target="_blank" rel="noopener">Historical charts and photos ↗</a></p>':''):'')+(entry&&!a.closed&&leg(a,entry).nm<.5?'<div class="refLinks">Checking airport references…</div>':'')+spaces.details(a)+runwayInfo(a)+(hasCulture(a.code)?'<button class="outlined" id="exploreAir">Explore airfield</button>':'')+buttons).addTo(map)
  const links=popup.getElement().querySelector('.refLinks')
  if(links){
   const active=popup
@@ -174,8 +209,14 @@ function details(a,i){
   references(links,a.code).then(resize)
   active.getElement().querySelector('.runwayList')?.addEventListener('toggle',resize)
  }
- if($('#exploreAir'))$('#exploreAir').onclick=()=>{closePop();switchMap('cultural');map.easeTo({center:pos(a),zoom:14,duration:550})}
+ if($('#exploreAir'))$('#exploreAir').onclick=()=>{
+  if(mode==='cultural')rememberView()
+  closePop()
+  switchMap('cultural')
+  map.easeTo({center:pos(a),zoom:15,padding:{left:0,right:0,top:0,bottom:0},duration:550})
+ }
  $('#copy').onclick=()=>copy(a)
+ if(a.closed)return
  if(i==null)$('#put').onclick=()=>append(a)
  else{
   $('#remove').onclick=()=>remove(i)
@@ -240,6 +281,7 @@ $('#save').onclick=()=>{
  try{saved=[{title:routeName(),...routeDoc()},...saved.filter(s=>s.title!==routeName())].slice(0,35);persist();panel('files');toast('Route saved in this browser')}catch{toast('Storage unavailable. Download your route as JSON.')}
 }
 const check=(id,label,on)=>'<label class="row">'+label+'<input type="checkbox" id="'+id+'" '+(on?'checked':'')+'></label>'
+const spaces=airspace(map,check,esc,toast)
 const picker=$('#panel')
 function panel(kind){
  panelName=kind;picker.hidden=!kind;$('#maps').classList.toggle('on',kind==='layers');$('#settings').classList.toggle('on',kind==='settings')
@@ -248,14 +290,14 @@ function panel(kind){
  closePop()
  const title={settings:'Settings',layers:'Map layers',files:'Saved routes'}[kind]
  let b='<div class="title"><h2>'+title+'</h2><button id="exitPanel" aria-label="Close panel">'+icon('X')+'</button></div>'
- if(kind==='layers')b+=['terrain','imagery','sectional','cultural'].map((m,i)=>'<button data-base="'+m+'" class="item '+(mode===m?'active':'')+'">'+icon(['Mountain','Satellite','Map','Grid2x2'][i])+'<div class="body"><strong>'+['Terrain','Satellite','FAA sectional','Cultural'][i]+'</strong><small>'+['Elevation, roads and water','USGS imagery · US only',offline?'Lower 48 · 29 Oct 2026':'Dallas–Fort Worth · 29 Oct 2026','14 airports · Roofs, lines and points'][i]+'</small></div>'+(mode===m?icon('Check'):'')+'</button>').join('')+check('air','Airport markers',airOn)+check('grass','Grass strips only',turfOnly)+check('private','Include private fields',privateOn)+check('flight','Flight path',flightOn)+check('names','Place names',labels)+check('lines','Latitude / longitude grid',grid)+'<p class="caption">The FAA edition is fixed. Check for gaps along sheet edges. Airport symbols and route lines are independent overlays.</p>'
+ if(kind==='layers')b+=['terrain','imagery','sectional','cultural'].map((m,i)=>'<button data-base="'+m+'" class="item '+(mode===m?'active':'')+'">'+icon(['Mountain','Satellite','Map','Grid2x2'][i])+'<div class="body"><strong>'+['Terrain','Satellite','FAA sectional','Cultural'][i]+'</strong><small>'+['Elevation, roads and water','USGS · NAIP close-ups cached on demand',offline?'Lower 48 · 29 Oct 2026':'Dallas–Fort Worth · 29 Oct 2026','Airfields · Roofs, taxiways and diagrams'][i]+'</small></div>'+(mode===m?icon('Check'):'')+'</button>').join('')+spaces.controls()+check('air','Airport markers',airOn)+check('retired','Show closed airports',closedOn)+check('grass','Show grass strips',grassOn)+check('private','Include private fields',privateOn)+check('flight','Flight path',flightOn)+check('names','Place names',labels)+check('lines','Latitude / longitude grid',grid)+'<p class="caption">The FAA edition is fixed. Check for gaps along sheet edges. Airport symbols and route lines are independent overlays.</p>'
  if(kind==='settings')b+=menuBtn('log','Route','Aircraft & navigation log')+'<label class="row">3D relief ×<input type="number" id="exag" min="1" max="4" step=".1" value="'+exag+'"></label>'+menuBtn('files','FolderOpen','Saved routes')+menuBtn('load','Upload','Import route')+menuBtn('home','Mountain','Lake Tahoe example')+menuBtn('dfw','Map','Dallas–Fort Worth example')+'<p class="caption">Distances use great-circle calculations. Courses are true. Times use the nav log and assume steady conditions per leg. Coordinates use WGS84 latitude, longitude.</p><p class="caption">Experimental viewer only. Never use for flight navigation. Terrain may be exaggerated.</p>'
  if(kind==='files')b+=saved.map((s,i)=>'<div class="row"><button class="item" data-open="'+i+'"><div class="body"><strong>'+esc(s.title)+'</strong><small>'+total(s.waypoints).toFixed(1)+' NM</small></div></button><button class="tiny" data-delete="'+i+'" aria-label="Delete route">'+icon('Trash2',16)+'</button></div>').join('')+(!saved.length?'<p class="empty">No routes saved in this browser.</p>':'')+menuBtn('load','Upload','Import route')+menuBtn('home','Mountain','Lake Tahoe example')+menuBtn('dfw','Map','Dallas–Fort Worth example')
  if(offline&&kind==='layers')b+='<p id="capacity" class="caption">Checking local coverage…</p>'
  picker.innerHTML=b
- if(offline&&kind==='layers')fetch('library.json',{cache:'no-store'}).then(r=>r.json()).then(info=>{
+ if(offline&&kind==='layers')getData('library.json',{cache:'no-store'}).then(r=>r.json()).then(info=>{
    const el=$('#capacity')
-   if(el)el.textContent=info.charts+' FAA sheets · '+(info.pyramid?'Overview ready':'Building overview')+' · '+info.grids+' / '+info.total+' one-arc-second grids on disk. Overview terrain fills missing areas. Refresh after downloads.'
+   if(el)el.textContent=(info.charts==null?'':info.charts+' FAA sheets · ')+(info.pyramid?'Overview ready':'Building overview')+' · '+info.grids+' / '+info.total+' one-arc-second grids on disk. Overview terrain fills missing areas. Refresh after downloads.'
  }).catch(()=>{const el=$('#capacity');if(el)el.textContent='Local coverage unavailable.'})
  $('#exitPanel').onclick=()=>panel('')
 }
@@ -270,12 +312,14 @@ picker.onclick=e=>{
  if(['home','dfw'].includes(d.action)){
   const dfw=d.action==='dfw'
   nav.reset();route=dfw?texas():tahoe();flightOn=true;render();panel('');plan(!mobile());switchMap(dfw?'sectional':'terrain',false)
-  if(dfw)fit();else{mode3(false);map.easeTo(start())}
+  if(dfw)fit();else{mode3(false);map.easeTo({...start(),center:[-119.935,39.108]})}
  }
 }
 picker.onchange=({target:t})=>{
+ if(t.id==='airspace'||t.id.startsWith('space')){closePop();spaces.toggle(t);return}
  switch(t.id){
- case 'grass':turfOnly=t.checked;refreshMarkers();break
+ case 'retired':selectedClosed='';closedOn=t.checked;closePop();showCulture.closed(closedOn);refreshMarkers();break
+ case 'grass':grassOn=t.checked;refreshMarkers();break
  case 'private':privateOn=t.checked;refreshMarkers();break
  case 'air':airOn=t.checked;refreshMarkers();break
  case 'flight':flightOn=t.checked;draw();break
@@ -291,10 +335,34 @@ function visibility(){
   if(['imagery','sectional'].includes(layer.id))on=layer.id===mode
   if(layer.type==='symbol')on=labels
   if(mode==='cultural')on=layer.id==='background'||layer.id==='imagery'
+  if(['imageryHD','naipHD'].includes(layer.id))on=offline&&(mode==='imagery'||mode==='cultural')
   if(map.getLayer(layer.id))map.setLayoutProperty(layer.id,'visibility',on?'visible':'none')
  }
 }
+// Save the camera before Cultural hides the plan and changes map padding.
+function rememberView(){
+ map.stop()
+ cultureHistory.push({
+  mode,is3d,lastView,planOpen:!$('#plan').hidden,
+  camera:{center:map.getCenter().toArray(),zoom:map.getZoom(),bearing:map.getBearing(),
+          pitch:map.getPitch(),padding:{...map.getPadding()}}
+ })
+}
+function closeCulture(){
+ const previous=cultureHistory.pop()
+ if(!previous)return
+ map.stop()
+ closePop()
+ panel('')
+ if(previous.is3d!==is3d){mode3(previous.is3d);map.stop()}
+ switchMap(previous.mode,false)
+ lastView=previous.lastView
+ plan(previous.planOpen)
+ map.easeTo({...previous.camera,duration:450})
+}
 function switchMap(m,move=true){
+ if(m==='cultural'&&mode!=='cultural')rememberView()
+ if(mode==='cultural'&&m!=='cultural')cultureHistory.length=0
  if (mobile())plan(false)
  if(m===mode&&!(m==='sectional'&&!inChart(current())))return
  const was=mode;mode=m;closePop();visibility()
@@ -313,8 +381,36 @@ function switchMap(m,move=true){
  if(panelName==='layers')panel('layers');readout(current())
  credits()
 }
+let dateTimer,dateKey=''
+function refreshDate(){
+ const el=$('#photoDate')
+ if(!el)return
+ const {lat,lng}=map.getCenter()
+ if(map.getZoom()<14.5||!detailed.has(tile(lat,lng,16).join('/'))){
+  dateKey='';el.textContent='USGS · Dates vary';return
+ }
+ const key=Math.round(lng*20037508.342789244/180)+'/'+Math.round(Math.asinh(Math.tan(lat*Math.PI/180))*6378137)
+ if(dateKey===key)return
+ dateKey=key
+ el.textContent='NAIP · Checking date…'
+ clearTimeout(dateTimer)
+ dateTimer=setTimeout(async()=>{
+  try{
+   const {dates}=await (await getData('photo-date/'+key)).json()
+   if(key!==dateKey)return
+   if(!dates?.length)throw Error()
+   const fmt=d=>d.length===4?d:new Date(d+'T00:00:00Z').toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'})
+   el.textContent='NAIP · Center · '+dates.map(fmt).join(' / ')
+  }catch{if(key===dateKey)el.textContent='NAIP · Date unavailable'}
+ },900)
+}
+map.on('movestart',()=>{dateKey='';clearTimeout(dateTimer);if($('#photoDate'))$('#photoDate').textContent='USGS · Dates vary'})
+map.on('moveend',refreshDate)
+map.on('sourcedata',e=>{if(e.sourceId==='naipHD'&&!map.isMoving())refreshDate()})
+map.on('idle',refreshDate)
 function credits(){
- $('#source').innerHTML=(offline?'Local · USGS 3DEP · ':'')+(mode==='sectional'?(offline?'FAA · 29 OCT 2026 · ':'FAA · DFW 29 OCT 2026 · '):['imagery','cultural'].includes(mode)?'USGS · ':'')+'<a href="https://openfreemap.org/" target="_blank">OpenFreeMap</a> · <a href="https://www.openmaptiles.org/" target="_blank">OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap</a> · <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank">Mapzen</a>'
+ dateKey='';queueMicrotask(refreshDate)
+ $('#source').innerHTML=(offline?(new URL(dataBase).origin===location.origin?'Local · ':'')+'USGS 3DEP · ':'')+(mode==='sectional'?(offline?'FAA · 29 OCT 2026 · ':'FAA · DFW 29 OCT 2026 · '):['imagery','cultural'].includes(mode)?'<strong id="photoDate">USGS · Dates vary</strong> · ':'')+'<a href="https://openfreemap.org/" target="_blank">OpenFreeMap</a> · <a href="https://www.openmaptiles.org/" target="_blank">OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap</a> · <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank">Mapzen</a>'
 }
 function mode3(on){
  is3d=on
@@ -338,14 +434,14 @@ const suggestions=()=>{
  const pair=q.split(/[\s,]+/).filter(Boolean).map(Number)
  const point={lat:pair[0],lon:pair[1]}
  if(q&&pair.length===2&&valid(point))known=[{...point,name:coords(point)}]
- else if(!q)known=[...tahoe(),lookup.get('KDFW'),lookup.get('KFTW')]
+ else if(!q)known=[lookup.get('KDFW'),...texas(),lookup.get('KDAL')]
  else {
   const key=normalize(q),c=map.getCenter(),near=a=>(a.lat-c.lat)**2+(a.lon-c.lng)**2
-  known=key?airports.filter(a=>a.search.includes(key)).sort((a,b)=>score(b)-score(a)||near(a)-near(b)).slice(0,7):[]
+  known=key?searchable.filter(a=>a.search.includes(key)).sort((a,b)=>score(b)-score(a)||near(a)-near(b)).slice(0,7):[]
  }
  function score(a){return (a.code.toLowerCase()===q?120:a.lid?.toLowerCase()===q?90:a.iata.toLowerCase()===q?50:normalize(a.name).startsWith(normalize(q))?22:0)+(a.use==='PU'?2:0)+(a.code.toLowerCase().startsWith(q)?12:0)+(a.city.toLowerCase().startsWith(q)?6:0)+(a.type==='l'?4:0)}
  matches.hidden=false
- matches.innerHTML=known.map((a,i)=>'<button class="item '+(!i?'highlight':'')+'" data-hit="'+i+'">'+icon(a.code?'Plane':'MapPin')+'<div class="body"><strong>'+esc(a.code||'Coordinates')+'</strong><small>'+esc(a.name)+(a.use?' · '+esc(airInfo(a)):'')+'</small></div></button>').join('')||'<div class="empty">No match. Try KDFW or 32.885, -97.277.</div>'
+ matches.innerHTML=known.map((a,i)=>'<button class="item '+(!i?'highlight':'')+'" data-hit="'+i+'">'+icon(a.code?'Plane':'MapPin')+'<div class="body"><strong>'+esc(a.closed?'CLOSED · '+a.ident:a.code||'Coordinates')+'</strong><small>'+esc(a.name)+(a.use?' · '+esc(airInfo(a)):'')+'</small></div></button>').join('')||'<div class="empty">No match. Try KDFW or 32.885, -97.277.</div>'
 }
 function hint(){query.placeholder=mobile()?'Search':'Search airports, places or lat, lon'}
 hint();addEventListener('resize',hint)
@@ -395,7 +491,7 @@ $('#locate').onclick=()=>navigator.geolocation?navigator.geolocation.getCurrentP
 $('#quick').onclick=e=>{let m=e.target.closest('button')?.dataset.map;if(m)switchMap(m)}
 map.on('click',e=>{if(popup?.isOpen()){closePop();return}
  if(mode==='cultural'&&!tool&&map.getLayer('boundaryT')){
-  const f=map.queryRenderedFeatures(e.point,{layers:['airHit','roofFill','blocksT','pathsT','nodesT']})[0]
+  const f=map.queryRenderedFeatures(e.point,{layers:['airHit','roofFill','blocksT','pathsT','nodesT','historicPath','historicTaxi','historicFill']})[0]
   const site=lookup.get(f?.properties.airport)
   if(site){details(site);return}
  }
@@ -407,3 +503,11 @@ map.on('moveend',()=>{if(map.getSource('flight')){draw();drawGrid()}})
 map.on('idle',()=>readout(readAt||current()))
 map.once('style.load',()=>{startLayers();visibility();render();drawGrid();scale();readout(current())})
 credits();render();scale();readout(current())
+
+const sat=new URLSearchParams(location.search).get('satellite')
+const cultureSite=lookup.get((sat||new URLSearchParams(location.search).get('culture'))?.toUpperCase())
+if(cultureSite)map.once('style.load',()=>{
+ focusClosed(cultureSite)
+ switchMap(sat?'imagery':'cultural',false)
+ map.stop().jumpTo({center:pos(cultureSite),zoom:15,bearing:0,pitch:0})
+})

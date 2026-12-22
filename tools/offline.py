@@ -5,7 +5,12 @@ from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
 from urllib.parse import urlsplit
 site=Path(__file__).resolve().parents[1]
 root=site.parent
-import packs
+unpacked=bool(os.environ.get('AEROATLAS_ROOT'))
+if unpacked:
+    import loose as packs
+else:
+    import packs
+import aerial,dates
 import numpy as np,rasterio
 from PIL import Image
 from rasterio.warp import reproject,Resampling
@@ -58,12 +63,18 @@ def high(z,x,y):
 blank=png(Image.new('RGBA',(256,256)))
 class Files(SimpleHTTPRequestHandler):
     extensions_map={**SimpleHTTPRequestHandler.extensions_map,'.js':'text/javascript','.pbf':'application/x-protobuf'}
+    def translate_path(self,path):
+        target=Path(super().translate_path(path))
+        if unpacked and target.is_relative_to(site/'data'):
+            return str(packs.viewer/target.relative_to(site))
+        return str(target)
     def send_head(self):
         path=Path(self.translate_path(self.path)).resolve()
         if path==site:path=site/'index.html'
-        if (not path.is_relative_to(site) or not path.is_file() or
-            any(p.startswith('.') for p in path.relative_to(site).parts) or
-            path.suffix not in {'.html','.css','.js','.json','.pbf','.woff2','.webp','.jpg'}):
+        base=packs.viewer/'data' if unpacked and path.is_relative_to(packs.viewer/'data') else site
+        if (not path.is_relative_to(base) or not path.is_file() or
+            any(p.startswith('.') for p in path.relative_to(base).parts) or
+            path.suffix.lower() not in {'.html','.css','.js','.json','.pbf','.woff2','.webp','.jpg','.png','.geojson','.gz','.csv','.pdf'}):
             return self.send_error(404)
         return super().send_head()
     def log_message(self,*args):pass
@@ -77,15 +88,30 @@ class Files(SimpleHTTPRequestHandler):
         self.send_header('X-Atlas-Source',source)
         self.end_headers()
         self.wfile.write(b)
+    def do_POST(self):
+        return references.weather_post(self,urlsplit(self.path).path)
     def do_GET(self):
         path=urlsplit(self.path).path
+        point=re.fullmatch('/photo-date/(-[0-9]{7,8})/([0-9]{7})',path)
+        if point:
+            result=dates.photo_date(*map(int,point.groups()))
+            return self.sendbytes(json.dumps(result).encode(),'application/json','NAIP')
+        photo=re.fullmatch('/aerial/(naip|imagery)/([0-9]{2})/([0-9]{1,5})/([0-9]{1,5})',path)
+        if photo:
+            z,x,y=map(int,photo.groups()[1:])
+            b=None
+            if not unpacked and z==16 and photo[1]=='imagery':
+                b=packs.read(f'data/cultural/16/{x}/{y}.jpg')
+            if not b:b=aerial.fetch(z,x,y,photo[1]=='naip')
+            return self.sendbytes(b or blank,'image/jpeg' if b and b.startswith(b'\xff') else 'image/png',photo[1] if b else 'overview')
         if references.serve(self,path):return
         if path=='/library.json':
-            info=dict(total=1161,grids=len(packs.grids),charts=37,pyramid=True)
+            info=dict(total=1161,grids=len(packs.grids),charts=None if unpacked else 37,
+                      pyramid=bool(packs.read('data/sectional/0/0/0.webp')))
             return self.sendbytes(json.dumps(info).encode(),'application/json','local')
         m=re.fullmatch(r'/xyz/(dem|sectional|imagery|osm)/(\d{1,2})/(\d{1,6})/(\d{1,6})',path)
         if not m:
-            if re.fullmatch(r'/data/cultural/([A-Z0-9]+\.geojson|16/\d+/\d+\.jpg)',path):
+            if not unpacked and re.fullmatch(r'/data/cultural/([A-Z0-9]+\.geojson|16/\d+/\d+\.jpg)',path):
                 payload=packs.read(path[1:])
                 if payload is not None:
                     return self.sendbytes(payload,'image/jpeg' if path.endswith('.jpg') else 'application/geo+json','local')
@@ -118,6 +144,7 @@ class Files(SimpleHTTPRequestHandler):
             else:b=parent(kind,z,x,y)
         self.sendbytes(b,'image/png' if b.startswith(b'\x89PNG') else 'image/jpeg' if b.startswith(b'\xff') else 'image/webp',src)
 if __name__=='__main__':
+    ThreadingHTTPServer.request_queue_size=64
     port=int(sys.argv[1]) if len(sys.argv)>1 else 8766
     url=f'http://127.0.0.1:{port}/'
     try:server=ThreadingHTTPServer(('127.0.0.1',port),Files)

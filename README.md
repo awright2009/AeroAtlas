@@ -2,6 +2,10 @@
 
 A local 2D and 3D map viewer for the contiguous US with a VFR planning worksheet, airport search and experimental airport models. **For development only. Never use it for navigation, flight decisions or taxi guidance.** Charts are a fixed October 29, 2026 snapshot. Data can be incomplete, out of date or misaligned.
 
+## Apache and unpacked libraries
+
+See [DEPLOY.md](DEPLOY.md) to build the static website, configure a separate data origin or run from an unpacked library. The original ZIP packs still support the core viewer. The newer overlays require the corresponding unpacked datasets.
+
 ## Run locally
 
 1. Download the source and extract it, or clone the repository. Install Python 3.11 or 3.12.
@@ -26,7 +30,13 @@ Set AEROATLAS_DATA to override the directory on any system. The server opens the
 
 ## Explore
 
-Search T76 (Rhome Meadows), E58 (Bird Dog Airfield), or decimal latitude and longitude. Layers includes grass and private-field filters. Cultural offers T67, KFTW, KAFW, 52F, KLUD, KXBP, KDFW, KADS, KRBD, KGPM, KGKY, KDAL, F46 and KDTO. Compare imagery and vectors, switch to 3D or export GeoJSON. Heights default to an assumed six metres. Connected roofs may form a single polygon. Some runway endpoints and buildings are estimates. Imagery dates differ from the runway records.
+Search T76 (Rhome Meadows), E58 (Bird Dog Airfield), or decimal latitude and longitude. Layers includes grass and private-field filters. Cultural loads visible airfields automatically. The expanded library adds paved fields and estimated historical layouts. Closed airport markers are off by default. Compare imagery and vectors, switch to 3D or export GeoJSON. Heights default to an assumed six metres. Connected roofs may form a single polygon. Some runway endpoints and buildings are estimates. Imagery dates differ from the runway records.
+
+## Airspace and aerial imagery
+
+Map layers → Airspace shows a static [FAA Class Airspace](https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/ArcGIS/rest/services/Class_Airspace/FeatureServer/0) snapshot with Class B, C, D and E surface areas and extensions. E5 transition areas are optional. The dataset was last edited on 29 October 2026. Labels use hundreds of feet, ceiling over floor. A plus on the floor or minus on the ceiling indicates an excluded limit. Tap a point for numeric limits. Overlapping records are listed individually. Outlines are simplified, transition edges are schematic, and the display omits other airspace types, current schedules and temporary restrictions.
+
+High zoom levels request USGS imagery and USDA NAIP photography as needed and cache results. The close-up date comes from the NAIP catalog for the map center. It may differ across a mosaic or after a source update. Uncached photos, dates and METAR require internet access. Queries disclose the requested area or station to the provider.
 
 ## Updating coverage
 
@@ -54,4 +64,4 @@ Click an airport or select it in search. Available AF/D and taxi diagram links o
 
 Set AEROATLAS_REFS to your local reference directory or place references beside the checkout. On this installation it is G:\AeroAtlas\references. The supported snapshot uses the [FAA Chart Supplement](https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/dafd/) archive DCS_20261029.zip and the [FAA d-TPP](https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/dtpp/) cycle 2612 d-TPP_Metafile.xml. Keep both in the reference directory. Run python tools/diagrams.py PATH_TO_REFERENCES to populate its 2612 subdirectory before going offline. These publications expire December 24, 2026 at 09:01 UTC. There is no automatic cycle update. The map runs without this optional library.
 
-Only clicking METAR requests the station from the [Aviation Weather Center](https://aviationweather.gov/data/api/). A station identifier may differ from the airport identifier. The server checks the station position and caches a result for 65 seconds. Reopen to refresh. Reports over 90 minutes old are flagged. The viewer does not substitute observations from nearby airports. An unavailable result is not an indication of safe conditions.
+Only clicking METAR requests the station from the [Aviation Weather Center](https://aviationweather.gov/data/api/). A station identifier may differ from the airport identifier. The server checks the station position and caches each result for five minutes. One process accepts at most one uncached station lookup per ten seconds. HTTP 403 and 429 pause uncached requests for at least ten minutes. Longer Retry-After values take precedence. Opening an airport and moving the map never request METAR. Reopen to refresh. Reports over 90 minutes old are flagged. The viewer does not substitute observations from nearby airports. An unavailable result is not an indication of safe conditions.

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Airfield coverage · AeroAtlas</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f6fa;color:#15283e;font:15px system-ui}header{background:#15283e;color:white;padding:24px 5%}main,header section{max-width:1080px;margin:auto}main{width:90%;padding:22px 0}a{color:#125db5;font-weight:650;text-decoration:none}header a{color:#92deff}a:hover{text-decoration:underline}h1{margin:.6em 0 .3em;font-size:26px}p{line-height:1.6;margin:6px 0}nav{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}input,select{border:1px solid #bdd0e3;border-radius:8px;padding:12px;font:inherit;background:white;color:inherit}input{flex:1;min-width:180px}article{border-radius:10px;background:white;overflow:auto;max-height:64vh;border:1px solid #d8e1ed}table{border-collapse:collapse;width:100%;text-align:left;font-variant-numeric:tabular-nums;font-size:14px}td,th{border-bottom:1px solid #e2ebf3;padding:12px}th{position:sticky;top:0;background:#e4ecf4}td:nth-child(2){min-width:170px;text-transform:capitalize}td:nth-child(n+5){text-align:right}tr:hover{background:#eff9ff}small{display:block;color:#49627a;line-height:1.6;margin-top:10px}.ready{color:#08705f}#result{margin-bottom:8px;font-weight:600}
+</style>
+<header><section><a href="./">← AeroAtlas</a><h1>Airfield coverage</h1><p id="status">Loading local airfields…</p></section></header>
+<main><nav><input type="search" id="q" placeholder="Find an airport or state" aria-label="Find an airport or state"><select id="group" aria-label="Coverage group"><option value="">All groups</option><option>B</option><option>C</option><option>D</option><option>Tower</option><option>Local</option><option>Paved</option><option>Closed</option></select><select id="tiles" aria-label="Imagery"><option value="">All imagery</option><option>Cached</option><option>Pending</option><option>Partial</option><option>Base only</option></select><select id="review" aria-label="Diagram review"><option value="">All reviews</option><option>Overlay</option><option>Check</option><option>No diagram</option><option>Historical</option><option>Unreviewed</option></select></nav>
+<div id="result"></div><article><table><thead><tr><th>Open</th><th>Airport</th><th>State</th><th>Group</th><th>Diagram</th><th>Review</th><th>Roofs</th><th>Taxiway segments</th><th>Distinct labels</th><th>Imagery</th><th>File</th></tr></thead><tbody></tbody></table></article>
+<small>Texas first. Overlay means reference geometry or labels were added. Check flags uncertain alignment or possible remaining name conflicts. Select an identifier to open the map. Groups use FAA airspace identifiers and associated airport assignments. Tower and Local are additional sites. An asterisk marks an estimated boundary. Paved includes public and private fields with paved or mixed surfaces. Reference indicates missing runway geometry. Closed lists historical layouts only. Other closed fields appear as map markers. Base only means no separate close-up imagery is cached. Historical records via OurAirports. Partial means at least one tile is blank. Features are approximate and may be incomplete. For visualization only. Do not use for navigation or taxi guidance.</small>
+<small><a href="data/cultural/comparison.csv">Download comparison CSV</a> · FAA NASR · USGS · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> via OpenFreeMap</small></main>
+<script type="module">
+import {base,getData} from './endpoints.js'
+document.querySelector('a[href$="comparison.csv"]').href=base+'data/cultural/comparison.csv'
+const $=s=>document.querySelector(s),data=await (await getData('data/cultural/coverage.json')).json()
+const extra=await (await getData('data/cultural/additional.json')).json()
+Object.assign(data,extra)
+let ready=new Set(),statusById={}
+let limit=150
+function render(){
+ let count=0
+ const frag=document.createDocumentFragment(),q=$('#q').value.trim().toUpperCase(),g=$('#group').value,t=$('#tiles').value
+ for(const [id,a] of Object.entries(data)){
+  const status=statusById[id]||(ready.has(id)?'Cached':'Pending')
+  if(($('#review').value&&$('#review').value!==a.status)||(g&&a.category!==g)||(t&&status!==t)||!(a.state===q||(id+' '+a.name).toUpperCase().includes(q)))continue
+  if(++count>limit)continue
+  const tr=document.createElement('tr')
+  function cell(v,href){const td=tr.insertCell(),node=href?td.appendChild(document.createElement('a')):td;if(href)node.href=href.startsWith('./')?href:base+href;node.textContent=v;return td}
+  cell(id,'./?culture='+id);cell(a.name.toLowerCase()+(a.reference?' · Reference':'')+(a.estimated?' *':''));cell(a.state);cell(a.category)
+  if(a.pdf){const chart=cell('PDF',id==='KMUI'?'data/cultural/06422AD.PDF':'airport/'+id+'/diagram.pdf').firstChild;chart.target='_blank';chart.rel='noopener'}else cell('—')
+  cell(a.status||'—').title=a.method||''
+  cell(a.roofs);cell(a.taxiways);cell(a.names);cell(status).className=ready.has(id)?'ready':'';cell('GeoJSON','data/cultural/'+id+'.geojson').firstChild.download=id+'.geojson';frag.append(tr)
+ }
+ $('#result').textContent=count+(count===1?' site':' sites')
+ if(count>limit){
+  const more=document.createElement('button')
+  more.textContent='Show next 150'
+  more.onclick=()=>{limit+=150;render()}
+  $('#result').append(' · Showing '+limit+' ',more)
+ }
+ $('tbody').replaceChildren(frag)
+}
+async function progress(){
+ const [m,w]=await Promise.all(['live','windows'].map(async k=>(await getData('data/cultural/'+k+'.json',{cache:'no-store'})).json()))
+ const before=ready.size
+ ready=new Set([...Object.keys(w),...Object.keys(m.sites).filter(id=>m.sites[id].photo)])
+ for(const [id,r] of Object.entries(m.sites))if(r.blank)statusById[id]=r.blank===r.tiles?'Base only':'Partial'
+ for(const [id,a] of Object.entries(extra)){
+  if(a.photo)ready.add(id)
+  else statusById[id]='Base only'
+ }
+ const n=Object.keys(data).length
+ $('#status').textContent=n+' vector files · '+ready.size+' close-up sets checked'
+ if(before!==ready.size||m.blank)render()
+ if(!m.blank)setTimeout(progress,5000)
+}
+$('nav').oninput=()=>{limit=150;render()}
+progress()
+</script></html>

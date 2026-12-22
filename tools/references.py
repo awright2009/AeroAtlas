@@ -6,7 +6,9 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 site=Path(__file__).resolve().parents[1]
-root=Path(os.environ.get("AEROATLAS_REFS",str(site.parent/"references")))
+library=Path(os.environ.get("AEROATLAS_ROOT",site.parent)).resolve()
+root=Path(os.environ.get("AEROATLAS_REFS",str(library/"references")))
+if os.environ.get("AEROATLAS_ROOT"):site=library/"viewer"
 book=root/"DCS_20261029.zip"
 meta=root/"d-TPP_Metafile.xml"
 rows=json.loads((site/"data/airports.json").read_text("utf8"))
@@ -78,15 +80,27 @@ def entry(lid):
         return files,""
 
 locations={a[0]:a[2:4] for a in rows}
+from limits import cooldown
+import urllib.error
 weather={}
+next_weather=0
+def weather_post(handler,path):
+    match=re.fullmatch(r"/airport/([A-Z0-9-]{2,12})/metar",path)
+    if not match or match[1] not in catalog:
+        return handler.send_error(404)
+    handler.sendbytes(json.dumps(metar(match[1])).encode(),"application/json","AWC")
 lock=threading.Lock()
 def metar(code):
+    global next_weather
     station='K'+code if catalog[code]==code and len(code)==3 and any(c.isdigit() for c in code) else code
     if not re.fullmatch("[A-Z0-9]{4}",station):
         return {"message":"No four-letter weather station identified for this field."}
     with lock:
-        now=time.time()
-        if code in weather and now-weather[code][0]<65:return weather[code][1]
+        now=time.monotonic()
+        if code in weather and now-weather[code][0]<300:return weather[code][1]
+        if now<next_weather:
+            return {"message":f"Weather requests paused. Try again in {int(next_weather-now)+1} seconds."}
+        next_weather=now+10
         try:
             url="https://aviationweather.gov/api/data/metar?ids="+station+"&format=json"
             with http.urlopen(http.Request(url,headers={"User-Agent":"AeroAtlas/1.0 local airport viewer"}),timeout=8) as r:
@@ -96,8 +110,13 @@ def metar(code):
             if found:
                 latest=max(found,key=lambda row:int(row["obsTime"]))
                 result={"raw":latest["rawOb"],"time":int(latest["obsTime"])}
-        except (OSError,ValueError,TypeError):
-            result={"message":"Weather service unavailable. Check your connection."}
+        except urllib.error.HTTPError as error:
+            wait=cooldown(error,600 if error.code in (403,429) else 60)
+            next_weather=time.monotonic()+wait
+            return {"message":f"Weather service returned HTTP {error.code}. Requests paused for {int(wait)} seconds."}
+        except (OSError,ValueError,TypeError,AttributeError):
+            next_weather=time.monotonic()+60
+            return {"message":"Weather unavailable. Requests paused for one minute."}
         weather[code]=(now,result)
         return result
 
@@ -111,7 +130,7 @@ def serve(handler,path):
     lid=catalog[code]
     diagram=diagrams.get(lid)
     if kind=="metar":
-        handler.sendbytes(json.dumps(metar(code)).encode(),"application/json","AWC")
+        handler.send_error(405,"Click METAR to request a report")
         return True
     files,radio=entry(lid)
     if kind=="info":

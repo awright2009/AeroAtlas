@@ -1,6 +1,7 @@
+import {base as dataBase,getData} from './endpoints.js'
 import {render} from './relief.js'
-const base=new URL('.',location.href).href
-export const layers=(await (await fetch('data/tiles.json')).json()).layers
+const base=dataBase
+export const layers=(await (await getData('data/tiles.json')).json()).layers
 const warm=new Map(),origins=new Map()
 export const offline=!!layers.dem.offline
 export function origin(lat,lon,z){return origins.get(tile(lat,lon,Math.max(0,Math.min(layers.dem.maxzoom,Math.round(z+Math.log2(512/200))))).join('/'))||'overview'}
@@ -13,7 +14,7 @@ function local(b,x,y){return b&&x>=b[0]&&y>=b[1]&&x<=b[2]&&y<=b[3]}
 function cached(layer,z,x,y){return layer.offline||local(layer.cache?.[z],x,y)||local(layer.dfw?.[z],x,y)}
 async function raw(kind,z,x,y,signal){
  const layer=layers[kind], inCache=cached(layer,z,x,y)
- let url=inCache?layer.template:layer.remote
+ let url=inCache?base+layer.template:layer.remote
  if(!url&&layer.remoteTileJSON){
     remote??=fetch(layer.remoteTileJSON).then(r=>r.json()).then(j=>j.tiles[0]).catch(e=>{remote=null;throw e})
     url=await remote
@@ -79,8 +80,17 @@ async function chartDetail(buf,signal){
   return (await ctx.canvas.convertToBlob({type:'image/png'})).arrayBuffer()
  }finally{image.close()}
 }
+export const detailed=new Set()
 maplibregl.addProtocol('atlas',async ({url},abort)=>{
  const [kind,...args]=url.substring(8).split('/'),[z,x,y]=args.map(Number)
+ if(kind==='naip'){
+  const r=await fetch(base+'aerial/naip/'+args.join('/'),{signal:abort.signal})
+  if(!r.ok)throw Error('NAIP unavailable')
+  const data=await r.arrayBuffer()
+  if(r.headers.get('X-Atlas-Source')==='naip')detailed.add(args.join('/'))
+  else detailed.delete(args.join('/'))
+  return {data}
+ }
  if(kind==='relief')return {data:await paint(z,x,y)}
  if(kind==='dem')return {data:(await dem(z,x,y)).buf.slice(0)}
  const buf=await raw(kind,z,x,y,abort.signal)
@@ -95,6 +105,7 @@ function displaySize(kind){
  return size
 }
 export function rasterLevel(kind,zoom){
+ if(kind==='imagery'&&offline&&zoom>=10.5)return Math.min(16,Math.round(zoom+1))
  const layer=layers[kind==='relief'?'dem':kind]
  return Math.max(layer.minzoom||0,Math.min(layer.maxzoom,Math.round(zoom+Math.log2(512/displaySize(kind)))))
 }
@@ -115,7 +126,10 @@ function label(id,source,filter,size,paint={},layout={},minzoom=0){
 const road=cls('motorway','trunk','primary','secondary','tertiary')
 const width=interp(6,.8,10,2.4,14,6)
 const transparent={visibility:'none'}
-export const style={version:8,glyphs:base+'data/fonts/{fontstack}/{range}.pbf',sources:{osm:source('osm'),relief:source('relief'),sectional:source('sectional'),imagery:source('imagery')},layers:[
+export const style={version:8,glyphs:base+'data/fonts/{fontstack}/{range}.pbf',sources:{osm:source('osm'),relief:source('relief'),sectional:source('sectional'),imagery:source('imagery'),...Object.fromEntries(['imagery','naip'].map(kind=>[kind+'HD',{
+ type:'raster',tileSize:256,tiles:[kind==='naip'?'atlas://naip/{z}/{x}/{y}':base+'aerial/'+kind+'/{z}/{x}/{y}'],bounds:[-126,24,-66,50],
+ minzoom:kind==='naip'?16:12,maxzoom:16,attribution:'USGS · USDA NAIP'
+}]))},layers:[
  {id:'background',type:'background',paint:{'background-color':'#e6ebda'}},
  {id:'relief',type:'raster',source:'relief',paint:{'raster-fade-duration':100}},
  vec('forest','fill','landcover',{'fill-color':'#6cb37c','fill-opacity':.25},cls('wood','forest')),
@@ -133,6 +147,7 @@ export const style={version:8,glyphs:base+'data/fonts/{fontstack}/{range}.pbf',s
  label('smallplace','place',cls('village','suburb','hamlet','neighbourhood'),interp(8,10,12,13),{},{'text-padding':7},9),
  label('town','place',cls('town','city'),interp(6,12,11,17),{'text-color':'#213444'},{'text-font':['Noto Sans Bold'],'text-padding':8,'text-offset':[0,1.05]},4),
  label('big','place',cls('state','country'),14,{}, {'text-letter-spacing':.13,'text-transform':'uppercase'}),
+ ...['imageryHD','naipHD'].map(id=>({id,type:'raster',source:id,minzoom:id==='naipHD'?14.5:10.5,layout:transparent,paint:{'raster-fade-duration':120}})),
  {id:'sectional',type:'raster',source:'sectional',layout:transparent,paint:{'raster-fade-duration':0}}
 ]}
 style.layers.find(l=>l.id==='big').maxzoom=7

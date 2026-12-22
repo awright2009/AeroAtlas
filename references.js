@@ -1,3 +1,4 @@
+import {base as dataBase} from './endpoints.js'
 const pane=document.createElement('section')
 pane.id='airportReader'
 pane.hidden=true
@@ -65,7 +66,7 @@ function read(code,kind,url,info){
   body.append(note);return
  }
  pre.textContent='Requesting the latest observation…'
- fetch(url,{cache:'no-store'}).then(r=>r.json()).then(data=>{
+ fetch(url,{method:'POST',cache:'no-store'}).then(r=>r.json()).then(data=>{
   if(!pre.isConnected)return
   if(!data.raw){pre.textContent=data.message;return}
   const date=new Date(data.time*1000),age=Math.floor((Date.now()-date)/60000)
@@ -75,7 +76,7 @@ function read(code,kind,url,info){
  }).catch(()=>{pre.textContent='Weather unavailable. Check your connection.'})
 }
 export async function references(el,code){
- const base='airport/'+encodeURIComponent(code)+'/'
+ const base=dataBase+'airport/'+encodeURIComponent(code)+'/'
  let info={}
  try{
   const response=await fetch(base+'info')
@@ -89,7 +90,8 @@ export async function references(el,code){
   a.textContent=title
   if(available){
    const url=base+({afd:'afd.pdf',diagram:'diagram.pdf',radio:'info',metar:'metar'})[kind]
-   a.href=url
+   // Keep network-triggering actions out of browser link prefetch.
+   a.href=kind==='metar'?'#metar':url
    a.onclick=e=>{e.preventDefault();read(code,kind,url,info)}
   }else{a.title=info.installed?'No indexed publication':'Reference library unavailable';a.setAttribute('aria-disabled','true')}
   el.append(a)
