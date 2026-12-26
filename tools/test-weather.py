@@ -1,9 +1,10 @@
 """No live requests. Exercise the METAR boundary and shared throttling."""
-import io,json,unittest
+import io,json,unittest,os
 from unittest.mock import patch,Mock
 from urllib.error import HTTPError
 import references as refs
 
+@patch.dict(os.environ,{'AEROATLAS_LIVE_METAR':'1'})
 @patch.object(refs.http,'urlopen')
 class WeatherTests(unittest.TestCase):
     def setUp(self):
@@ -19,9 +20,10 @@ class WeatherTests(unittest.TestCase):
         lat,lon=refs.locations['KDFW']
         upstream.return_value=io.BytesIO(json.dumps([dict(icaoId='KDFW',lat=lat,lon=lon,obsTime=1,rawOb='TEST')]).encode())
         handler=Mock()
+        self.assertTrue(refs.metar('KDFW')['fresh'])
         for i in range(10):
             refs.weather_post(handler,'/airport/KDFW/metar')
-        self.assertEqual(refs.metar('KDFW')['raw'],'TEST')
+        self.assertIn('Wait',refs.metar('KDFW')['message'])
         self.assertIn('paused',refs.metar('KDAL')['message'])
         self.assertEqual(upstream.call_count,1)
     def test_rejected(self,upstream):

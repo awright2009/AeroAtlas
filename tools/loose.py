@@ -5,7 +5,7 @@ root=Path(os.environ['AEROATLAS_ROOT']).expanduser().resolve(strict=True)
 viewer=root/'viewer'
 if not (viewer/'data/tiles.json').is_file():
     raise RuntimeError('Expected viewer/data/tiles.json below AEROATLAS_ROOT')
-grids={f.name:str(f) for f in (root/'3dep').glob('USGS_1_n??w???.tif')}
+grids={f.name:str(f) for f in (root/'3dep').glob('USGS_1_n??[we]???.tif')}
 def read(name):
     base=viewer if name.startswith(('data/osm/','data/cultural/')) else root
     f=(base/name).resolve()

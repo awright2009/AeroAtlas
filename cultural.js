@@ -1,5 +1,6 @@
+import {geometry,runways} from './runways.js?v=pairs'
 import {getData} from './endpoints.js'
-import {rasterLevel} from './tiles.js?v=dates'
+import {rasterLevel} from './tiles.js?v=world2'
 const $=id=>document.getElementById(id)
 const original=await (await getData('data/cultural/windows.json')).json()
 export const closedSites=await getData('data/cultural/closed.json').then(r=>r.json()).catch(()=>[])
@@ -22,6 +23,7 @@ export function culture(map,closeView){
   function layer(id,type,types,paint){
    map.addLayer({id,type,minzoom:id==='nodesT'?12:0,source:'trace',filter:['in',['get','kind'],['literal',types.split(' ')]],paint})
   }
+  layer('nodesT','circle','junction end pad gate reference',{'circle-color':'#ff843d','circle-stroke-color':'white','circle-stroke-width':1.3,'circle-radius':['match',['get','kind'],'junction',2.5,'gate',2,5]})
   layer('airHit','fill','boundary',{'fill-opacity':0})
   layer('boundaryT','line','boundary',{'line-color':'#fff','line-width':1.8,'line-dasharray':[3,3]})
   layer('surfaceT','fill','apron helipad',{'fill-color':'#ffcd73','fill-opacity':.24})
@@ -30,7 +32,14 @@ export function culture(map,closeView){
   layer('roofFill','fill','roof',{'fill-color':'#1adadd','fill-opacity':.45})
   layer('roofEdge','line','roof',{'line-color':'#093c57','line-width':1.2})
   layer('blocksT','fill-extrusion','roof',{'fill-extrusion-color':'#76e2ee','fill-extrusion-height':6,'fill-extrusion-opacity':.96,'fill-extrusion-vertical-gradient':true})
-  layer('pathsT','line','runway taxiway',{'line-color':['match',['get','kind'],'runway','#fff','#ffce56'],'line-width':['match',['get','kind'],'runway',3,1.6]})
+  layer('runwayFill','fill','runwaySurface',{'fill-color':'#263447','fill-opacity':.65,'fill-outline-color':'#fafafa'})
+  layer('runwayEdge','line','runwaySurface',{'line-color':'#f4f6f8','line-width':1.2})
+  layer('pathsT','line','runway taxiway',{'line-color':['match',['get','kind'],'runway','#fff','#ffce56'],'line-width':['match',['get','kind'],'runway',1,1.6]})
+  map.addLayer({id:'runwayNumbers',type:'symbol',source:'trace',minzoom:11.5,
+   filter:['==',['get','kind'],'runwayNumber'],
+   layout:{'text-field':['get','name'],'text-font':['Noto Sans Bold'],'text-size':['interpolate',['linear'],['zoom'],12,11,16,19],
+    'text-allow-overlap':true,'text-ignore-placement':true},
+   paint:{'text-color':'#fff','text-halo-color':'#17212f','text-halo-width':2}})
   map.addLayer({id:'taxiNames',type:'symbol',source:'trace',minzoom:13,
    filter:['all',['==',['get','kind'],'taxiway'],['has','name'],['!', ['has','label_center']]],
    layout:{'symbol-placement':'line','symbol-spacing':190,'text-field':['get','name'],'text-font':['Noto Sans Bold'],'text-size':13,'text-keep-upright':true,'text-padding':6},
@@ -43,17 +52,18 @@ export function culture(map,closeView){
    filter:['==',['get','kind'],'manualLabel'],
    layout:{'text-field':['get','name'],'text-font':['Noto Sans Bold'],'text-size':13,'text-allow-overlap':true},
    paint:{'text-color':'#ffdf58','text-halo-color':'#151c23','text-halo-width':2}})
+  for(const id of ['windEdge','windLine','windLabel'])if(map.getLayer(id))map.moveLayer(id)
   layer('historicFill','fill','historicApron',{'fill-color':'#ff8891','fill-opacity':.33})
   layer('historicEdge','line','historicBoundary',{'line-color':'#ff939c','line-width':2,'line-dasharray':[2,3]})
   layer('historicPath','line','historicRunway',{'line-color':'#ff7984','line-width':5,'line-dasharray':[3,1]})
   layer('historicTaxi','line','historicTaxiway',{'line-color':'#ffd368','line-width':3,'line-dasharray':[3,2]})
-  layer('nodesT','circle','junction end pad gate reference',{'circle-color':'#ff843d','circle-stroke-color':'white','circle-stroke-width':1.3,'circle-radius':['match',['get','kind'],'junction',2.5,'gate',2,5]})
  }
  function show(){
   if(!map.getSource('trace'))return
   const roof=$('roofs').checked,air=$('linesT').checked
   const flags=[true,air,air,roof&&!three,roof&&!three,roof&&three,air,$('pts').checked]
   kinds.forEach((id,i)=>map.setLayoutProperty(id,'visibility',on&&!compare&&flags[i]?'visible':'none'))
+  for(const id of ['runwayNumbers','runwayFill','runwayEdge'])map.setLayoutProperty(id,'visibility',on&&!compare&&air?'visible':'none')
   const taxi=$('taxiLines').checked
   for(const id of ['historicEdge','historicPath','historicTaxi','historicFill'])
    map.setLayoutProperty(id,'visibility',on&&(historyEnabled||focusHistory)&&!compare&&air&&(taxi||id!=='historicTaxi')?'visible':'none')
@@ -136,11 +146,13 @@ export function culture(map,closeView){
   const ticket=++request
   const features=[],anchors=[],notes=[],display=[]
   let failed=false
+  const catalog=codes.length?await runways():{}
   await Promise.all(codes.map(async code=>{
    try{
     const r=await getData('data/cultural/'+code+'.geojson?v=2612r1')
     if(!r.ok)throw Error(r.status)
     const site=await r.json()
+    if(catalog[code]&&!site.closed)site.features.push(...geometry(catalog[code],code).filter(f=>f.properties.kind!=='windEnd'))
     if(site.mapNote&&(codes.length===1||site.closed&&map.getZoom()>=12))notes.push(site.mapNote)
     const named=new Set(site.features.filter(f=>f.properties.kind==='taxiLabel').map(f=>f.properties.name))
     for(const f of site.features){

@@ -53,6 +53,6 @@ Verify library.json and data/tiles.json under the configured base. Open the webs
 
 ## Requests and freshness
 
-METAR is requested only by a click. GET never triggers a weather lookup. Results including empty reports are cached for five minutes. Uncached lookups are limited to one every ten seconds per service process. HTTP 403 and 429 pause new lookups for at least ten minutes and longer Retry-After values are respected. No scheduled polling or retries run.
+METAR is the only live upstream request. A click issues a POST. The data server limits lookups to one per ten seconds and one per station per minute, with longer provider backoff. No reports are saved or replayed. Set AEROATLAS_LIVE_METAR=0 for fully offline operation.
 
-Satellite and Cultural views may request uncached USGS tiles and photo metadata. Cache misses are paced separately from weather. Airspace is a local snapshot, excludes special use and temporary restrictions, and has no live activation information. For visualization only.
+Satellite and Cultural read only installed tiles and photo dates. Exclude unfinished .part files when copying the library. Airspace is a local snapshot, excludes special use and temporary restrictions, and has no live activation information. For visualization only.

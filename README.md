@@ -1,6 +1,6 @@
 # AeroAtlas
 
-A local 2D and 3D map viewer for the contiguous US with a VFR planning worksheet, airport search and experimental airport models. **For development only. Never use it for navigation, flight decisions or taxi guidance.** Charts are a fixed October 29, 2026 snapshot. Data can be incomplete, out of date or misaligned.
+A local 2D and 3D globe viewer with detailed US coverage, a VFR planning worksheet, airport search and experimental airport models. **For development only. Never use it for navigation, flight decisions or taxi guidance.** Charts are a fixed October 29, 2026 snapshot. Data can be incomplete, out of date or misaligned.
 
 ## Apache and unpacked libraries
 
@@ -36,7 +36,15 @@ Search T76 (Rhome Meadows), E58 (Bird Dog Airfield), or decimal latitude and lon
 
 Map layers → Airspace shows a static [FAA Class Airspace](https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/ArcGIS/rest/services/Class_Airspace/FeatureServer/0) snapshot with Class B, C, D and E surface areas and extensions. E5 transition areas are optional. The dataset was last edited on 29 October 2026. Labels use hundreds of feet, ceiling over floor. A plus on the floor or minus on the ceiling indicates an excluded limit. Tap a point for numeric limits. Overlapping records are listed individually. Outlines are simplified, transition edges are schematic, and the display omits other airspace types, current schedules and temporary restrictions.
 
-High zoom levels request USGS imagery and USDA NAIP photography as needed and cache results. The close-up date comes from the NAIP catalog for the map center. It may differ across a mosaic or after a source update. Uncached photos, dates and METAR require internet access. Queries disclose the requested area or station to the provider.
+The map reads only local imagery, date records, glyphs, vectors, terrain and FAA documents from the configured data server. Missing close-ups leave the overview visible. No visitor fills a map cache from an outside service.
+
+## World library
+
+Use the unpacked library with AEROATLAS_ROOT. Keep viewer/data/world (Natural Earth relief, borders and places), viewer/data/earth (Blue Marble overview), viewer/data/runways.json, data/world.tif (NOAA ETOPO 2022, 60 arcseconds) and data/world.mbtiles (OpenFreeMap) alongside the US library. Alaska and Hawaii use local FAA charts and available 3DEP grids. Worldwide imagery is overview resolution. The international airport checkbox is off by default and only controls airport search and markers.
+
+Run node tools/import-world.cjs LIBRARY once per library to download the [OpenFreeMap planet](https://github.com/hyperknot/openfreemap#full-planet-downloads). Allow about 105 GB plus free space. Run a single importer. Rerun after an interruption to resume the pinned release. The server ignores unfinished files. Refresh the map after completion to enable detailed street zooms.
+
+Run python tools/runways.py LIBRARY APT.zip with the corresponding NASR airport archive, NumPy and Pillow. Ground-scale polygons and runway numbers are added to the displayed and exported GeoJSON. Widths measured from consistent imagery transects near the FAA value are estimates. Other widths use NASR. Some airfields lack usable runway ends.
 
 ## Updating coverage
 
@@ -64,4 +72,4 @@ Click an airport or select it in search. Available AF/D and taxi diagram links o
 
 Set AEROATLAS_REFS to your local reference directory or place references beside the checkout. On this installation it is G:\AeroAtlas\references. The supported snapshot uses the [FAA Chart Supplement](https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/dafd/) archive DCS_20261029.zip and the [FAA d-TPP](https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/dtpp/) cycle 2612 d-TPP_Metafile.xml. Keep both in the reference directory. Run python tools/diagrams.py PATH_TO_REFERENCES to populate its 2612 subdirectory before going offline. These publications expire December 24, 2026 at 09:01 UTC. There is no automatic cycle update. The map runs without this optional library.
 
-Only clicking METAR requests the station from the [Aviation Weather Center](https://aviationweather.gov/data/api/). A station identifier may differ from the airport identifier. The server checks the station position and caches each result for five minutes. One process accepts at most one uncached station lookup per ten seconds. HTTP 403 and 429 pause uncached requests for at least ten minutes. Longer Retry-After values take precedence. Opening an airport and moving the map never request METAR. Reopen to refresh. Reports over 90 minutes old are flagged. The viewer does not substitute observations from nearby airports. An unavailable result is not an indication of safe conditions.
+Only clicking METAR sends a POST to the data server to request the latest station observation from the [Aviation Weather Center](https://aviationweather.gov/data/api/). Set AEROATLAS_LIVE_METAR=0 to disable it. Requests are limited to one per ten seconds globally and one per minute per station per server process, with backoff on errors. Reports are never stored for replay. A new request clears the previous indication. Only fresh responses with identifiable wind of at least 5 kt and observations no older than 90 minutes produce a temporary highlight. It expires after ten minutes or when the observation ages out. Each runway pair is evaluated independently using true wind and runway headings. Direct crosswinds have no favored end. This estimate cannot establish actual runway use, availability or suitability. Confirm with ATIS or ATC.

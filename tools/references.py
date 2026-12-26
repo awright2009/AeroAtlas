@@ -92,12 +92,15 @@ def weather_post(handler,path):
 lock=threading.Lock()
 def metar(code):
     global next_weather
+    if os.environ.get("AEROATLAS_LIVE_METAR","1")!="1":
+        return {"message":"Offline mode. Live METAR requests are disabled."}
     station='K'+code if catalog[code]==code and len(code)==3 and any(c.isdigit() for c in code) else code
     if not re.fullmatch("[A-Z0-9]{4}",station):
         return {"message":"No four-letter weather station identified for this field."}
     with lock:
         now=time.monotonic()
-        if code in weather and now-weather[code][0]<300:return weather[code][1]
+        if code in weather and now-weather[code]<60:
+            return {"message":f"Wait {int(60-now+weather[code])+1} seconds before requesting another observation."}
         if now<next_weather:
             return {"message":f"Weather requests paused. Try again in {int(next_weather-now)+1} seconds."}
         next_weather=now+10
@@ -109,7 +112,7 @@ def metar(code):
             result={"message":"No recent report for this station."}
             if found:
                 latest=max(found,key=lambda row:int(row["obsTime"]))
-                result={"raw":latest["rawOb"],"time":int(latest["obsTime"])}
+                result={"fresh":True,"station":station,"raw":latest["rawOb"],"time":int(latest["obsTime"])}
         except urllib.error.HTTPError as error:
             wait=cooldown(error,600 if error.code in (403,429) else 60)
             next_weather=time.monotonic()+wait
@@ -117,7 +120,7 @@ def metar(code):
         except (OSError,ValueError,TypeError,AttributeError):
             next_weather=time.monotonic()+60
             return {"message":"Weather unavailable. Requests paused for one minute."}
-        weather[code]=(now,result)
+        weather[code]=now
         return result
 
 def serve(handler,path):
@@ -129,23 +132,18 @@ def serve(handler,path):
     code,kind=match.groups()
     lid=catalog[code]
     diagram=diagrams.get(lid)
+    if diagram and not (root/"2612"/diagram).is_file():diagram=None
     if kind=="metar":
         handler.send_error(405,"Click METAR to request a report")
         return True
     files,radio=entry(lid)
     if kind=="info":
         data=dict(afd=bool(files),radio=radio,diagram=bool(diagram),end=end,
-                  diagramUrl="https://aeronav.faa.gov/d-tpp/2612/"+diagram if diagram else None,
                   installed=book.exists())
         handler.sendbytes(json.dumps(data).encode(),"application/json","FAA")
         return True
     if kind=="diagram.pdf" and diagram:
         f=root/"2612"/diagram
-        if not f.exists():
-            handler.send_response(302)
-            handler.send_header("Location","https://aeronav.faa.gov/d-tpp/2612/"+diagram)
-            handler.end_headers()
-            return True
         data=f.read_bytes()
     elif kind=="afd.pdf" and files:
         if len(files)==1:data=archive.read(members[files[0]])

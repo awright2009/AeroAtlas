@@ -20,6 +20,8 @@ import references
 os.chdir(site)
 data=Path('data')
 elev=root/'3dep'
+import world
+world_dir=Path(os.environ.get('AEROATLAS_ROOT',root))/'data'
 slots=threading.BoundedSemaphore(4)
 def lat(y):return math.degrees(math.atan(math.sinh(math.pi*(1-2*y))))
 def png(im):
@@ -49,7 +51,7 @@ def high(z,x,y):
     h=np.full((256,256),np.nan,dtype='float32')
     for a in range(math.floor(s)+1,math.ceil(t)+1):
         for b in range(math.floor(w),math.ceil(e)):
-            f=packs.grids.get(f'USGS_1_n{a:02}w{-b:03}.tif')
+            f=packs.grids.get(f'USGS_1_n{a:02}{"w" if b<0 else "e"}{abs(b):03}.tif')
             if not f:continue
             with rasterio.open(f) as ds:
                 reproject(rasterio.band(ds,1),h,dst_transform=tr,dst_crs='EPSG:3857',resampling=Resampling.bilinear,init_dest_nodata=False,dst_nodata=np.nan)
@@ -58,7 +60,7 @@ def high(z,x,y):
     rgb=np.stack((v>>16,v>>8,v),axis=2).astype('uint8')
     bad=np.isnan(h)
     if bad.any():
-        with Image.open(io.BytesIO(parent('dem',z,x,y))) as im:rgb[bad]=np.asarray(im.convert('RGB'))[bad]
+        with Image.open(io.BytesIO(world.overview(world_dir,parent,z,x,y)[0])) as im:rgb[bad]=np.asarray(im.convert('RGB'))[bad]
     return png(Image.fromarray(rgb)),('mixed' if bad.any() else '3DEP')
 blank=png(Image.new('RGBA',(256,256)))
 class Files(SimpleHTTPRequestHandler):
@@ -74,7 +76,7 @@ class Files(SimpleHTTPRequestHandler):
         base=packs.viewer/'data' if unpacked and path.is_relative_to(packs.viewer/'data') else site
         if (not path.is_relative_to(base) or not path.is_file() or
             any(p.startswith('.') for p in path.relative_to(base).parts) or
-            path.suffix.lower() not in {'.html','.css','.js','.json','.pbf','.woff2','.webp','.jpg','.png','.geojson','.gz','.csv','.pdf'}):
+            path.suffix.lower() not in {'.html','.svg','.css','.js','.json','.pbf','.woff2','.webp','.jpg','.png','.geojson','.gz','.csv','.pdf'}):
             return self.send_error(404)
         return super().send_head()
     def log_message(self,*args):pass
@@ -106,7 +108,7 @@ class Files(SimpleHTTPRequestHandler):
             return self.sendbytes(b or blank,'image/jpeg' if b and b.startswith(b'\xff') else 'image/png',photo[1] if b else 'overview')
         if references.serve(self,path):return
         if path=='/library.json':
-            info=dict(total=1161,grids=len(packs.grids),charts=None if unpacked else 37,
+            info=dict(planet=(world_dir/'world.mbtiles').is_file(),total=len(packs.grids) if unpacked else 1161,grids=len(packs.grids),charts=None if unpacked else 37,
                       pyramid=bool(packs.read('data/sectional/0/0/0.webp')))
             return self.sendbytes(json.dumps(info).encode(),'application/json','local')
         m=re.fullmatch(r'/xyz/(dem|sectional|imagery|osm)/(\d{1,2})/(\d{1,6})/(\d{1,6})',path)
@@ -123,7 +125,7 @@ class Files(SimpleHTTPRequestHandler):
         with slots:
             if kind=='osm':
                 f=data/kind/str(z)/str(x)/f'{y}.pbf'
-                return self.sendbytes(packs.read(f.as_posix()) or b'','application/x-protobuf',src)
+                return self.sendbytes(packs.read(f.as_posix()) or world.vector(world_dir,z,x,y),'application/x-protobuf',src)
             if kind=='sectional':
                 f=data/kind/str(z)/str(x)/f'{y}.webp'
                 b=packs.read(f.as_posix())
@@ -138,10 +140,14 @@ class Files(SimpleHTTPRequestHandler):
                             a,c=x%scale*w,y%scale*w
                             b=png(im.resize(im.size,Image.Resampling.BILINEAR,box=(a,c,a+w,c+w)))
                         break
-            elif kind=='dem' and z>=10:
-                try:b,src=high(z,x,y)
-                except FileNotFoundError:b,src=parent(kind,z,x,y),'overview'
-            else:b=parent(kind,z,x,y)
+            elif kind=='dem':
+                try:
+                    if z<10:raise FileNotFoundError()
+                    b,src=high(z,x,y)
+                except FileNotFoundError:b,src=world.overview(world_dir,parent,z,x,y)
+            else:
+                try:b=parent(kind,z,x,y)
+                except FileNotFoundError:b=blank
         self.sendbytes(b,'image/png' if b.startswith(b'\x89PNG') else 'image/jpeg' if b.startswith(b'\xff') else 'image/webp',src)
 if __name__=='__main__':
     ThreadingHTTPServer.request_queue_size=64

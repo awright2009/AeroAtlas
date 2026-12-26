@@ -1,3 +1,9 @@
+import {runways,favored} from './runways.js?v=pairs'
+let windTimer
+function updateWind(code='',features=[]){
+ clearTimeout(windTimer)
+ document.dispatchEvent(new CustomEvent('runwaywind',{detail:{code,features}}))
+}
 import {base as dataBase} from './endpoints.js'
 const pane=document.createElement('section')
 pane.id='airportReader'
@@ -65,14 +71,39 @@ function read(code,kind,url,info){
   note.textContent='Extracted from the FAA Chart Supplement. Check the original for limits, hours and footnotes.'
   body.append(note);return
  }
+ updateWind()
  pre.textContent='Requesting the latest observation…'
- fetch(url,{method:'POST',cache:'no-store'}).then(r=>r.json()).then(data=>{
+ fetch(url,{method:'POST',cache:'no-store'}).then(r=>r.json()).then(async data=>{
   if(!pre.isConnected)return
   if(!data.raw){pre.textContent=data.message;return}
-  const date=new Date(data.time*1000),age=Math.floor((Date.now()-date)/60000)
+  const date=new Date(data.time*1000),age=(Date.now()-date)/60000
   stamp.classList.toggle('expired',age>90||age< -5)
-  stamp.textContent='AWC · '+date.toISOString().slice(0,16).replace('T',' ')+' UTC · '+(age>90?'STALE · ':'')+(age< -5?'Check clock':Math.max(0,age)+' min ago')
+  stamp.textContent='AWC · '+date.toISOString().slice(0,16).replace('T',' ')+' UTC · '+(age>90?'STALE · ':'')+(age< -5?'Check clock':Math.max(0,Math.floor(age))+' min ago')
   pre.textContent=data.raw
+  if(data.fresh!==true)return
+  const rows=(await runways())[code]||[]
+  if(!pre.isConnected)return
+  const ids=favored(rows,data.raw,age)
+  const message=document.createElement('p')
+  message.style.cssText='margin:12px 16px;font-weight:600;color:#17614a'
+  body.append(message)
+  if(!ids.length){
+   message.textContent='No indication · Check observation age, wind variability, wind speed and runway data.'
+   return
+  }
+  message.textContent='Wind favors '+ids.join(', ')+' · Estimate only. Confirm runway use with ATIS or ATC.'
+  const focus=document.createElement('button')
+  focus.className='outlined'
+  focus.textContent='Show wind-favored runways'
+  focus.style.margin='0 16px'
+  focus.onclick=()=>{close();document.dispatchEvent(new CustomEvent('framewind',{detail:rows.filter(([name])=>name.split('/').some(id=>ids.includes(id)))}))}
+  body.append(focus)
+  updateWind(code,ids)
+  windTimer=setTimeout(()=>{
+   updateWind()
+   focus.remove()
+   message.textContent='Wind indication expired. Request a new METAR.'
+  },Math.min(600000,Math.max(0,date.getTime()+90*60000-Date.now())))
  }).catch(()=>{pre.textContent='Weather unavailable. Check your connection.'})
 }
 export async function references(el,code){
