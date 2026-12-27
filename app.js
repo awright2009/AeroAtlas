@@ -1,12 +1,12 @@
 import {patterns} from './patterns.js'
-import {track} from './track.js?v=shelves'
+import {track} from './track.js?v=shelves2'
 import {procedures} from './procedures.js'
 import {geometry,runways} from './runways.js?v=pairs'
 import {base as dataBase,getData} from './endpoints.js'
-import {airspace} from './airspace.js?v=shelves'
+import {airspace} from './airspace.js?v=shelves2'
 import {references} from './references.js?v=pairs'
 import {culture,hasCulture,closedSites} from './cultural.js?v=pairs'
-import {planner} from './flight.js?v=shelves'
+import {planner} from './flight.js?v=shelves2'
 import {detailed,rasterLevel,layers,style,demSource,tile,sample,offline,origin} from './tiles.js?v=world2'
 const $=q=>document.querySelector(q), $$=q=>[...document.querySelectorAll(q)]
 const icon=(name,size=18)=>'<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">'+icons[name].map(([tag,attr])=>'<'+tag+' '+Object.entries(attr).map(([k,v])=>k+'="'+v+'"').join(' ')+'/>').join('')+'</svg>'
@@ -535,7 +535,7 @@ function credits(){
  $('#source').innerHTML=(offline?(new URL(dataBase).origin===location.origin?'Local · ':'')+'Natural Earth · NOAA ETOPO · USGS 3DEP · ':'')+(mode==='sectional'?(offline?'FAA · 29 OCT 2026 · ':'FAA · DFW 29 OCT 2026 · '):['imagery','cultural'].includes(mode)?'<strong id="photoDate">USGS · Dates vary</strong> · ':'')+'<a href="https://openfreemap.org/" target="_blank">OpenFreeMap</a> · <a href="https://www.openmaptiles.org/" target="_blank">OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap</a> · <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank">Mapzen</a>'
 }
 function mode3(on){
- is3d=on
+ is3d=on;spaces.mode(on)
  showCulture(mode==='cultural',on)
  $('#flat').classList.toggle('selected',!on);$('#tilt').classList.toggle('selected',on);$('#pitch').hidden=!on;map.stop()
  if(on){

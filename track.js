@@ -23,7 +23,7 @@ export function track(map,nav,spaces,sample,lookup,render,settings){
    canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr)
   }
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h)
-  if(!three||!visible||!legs.length||map.getZoom()<6)return
+  if(!three||map.getZoom()<6)return
   const origin=(map.getCenter().lng+180)/360
   const screen=({x,y,z})=>{
    if(projectionTransition>0){
@@ -43,6 +43,8 @@ export function track(map,nav,spaces,sample,lookup,render,settings){
    return [(1+value(0)/k)*w/2,(1-value(1)/k)*h/2]
   }
   ctx.lineJoin='round';ctx.lineCap='round'
+  spaces.volumes(ctx,screen,w,h,scale)
+  if(!visible||!legs.length)return
   for(const line of geometry){
    ctx.beginPath()
    let last=null
