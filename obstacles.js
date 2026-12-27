@@ -18,6 +18,59 @@ export function visibleTiles(index,b,hidden=new Set()){
  return [...keys]
 }
 
+// Sectional-style silhouettes. The foot, not the tip, locates the record.
+export function symbolKey(type,agl,count,light,verified){
+ return ['dof',type==='WINDMILL'?'wind':agl>=1000?'spire':'short',
+  count>1?'pair':'single',['H','S'].includes(light)?'bright':'normal',verified==='O'?'verified':'unknown'].join('-')
+}
+function registerSymbols(map){
+ const canvas=document.createElement('canvas')
+ canvas.width=90;canvas.height=96
+ const ctx=canvas.getContext('2d',{willReadFrequently:true})
+ ctx.scale(3,3)
+ ctx.lineJoin='round'
+ ctx.lineCap='round'
+ for(const [type,height] of [['WINDMILL',0],['TOWER',0],['TOWER',1000]]){
+  for(const count of [1,2])for(const light of ['N','H'])for(const verification of ['O','U']){
+   const key=symbolKey(type,height,count,light,verification)
+   if(map.hasImage(key))continue
+   ctx.clearRect(0,0,30,32)
+   const ink=verification==='O'?'#08589e':'#a34304'
+   for(const halo of [true,false]){
+    ctx.strokeStyle=ctx.fillStyle=halo?'#fff':ink
+    for(const x of count===1?[15]:[10,20]){
+     ctx.save()
+     ctx.translate(x,30)
+     const wind=type==='WINDMILL',top=wind?-16:height?-21:-12
+     const line=(d,w)=>{
+      ctx.lineWidth=w+(halo?2.5:0)
+      ctx.stroke(new Path2D(d))
+     }
+     if(wind){
+      line('M0 0V-16 M0 -18V-24 M-2 -15L-7 -12 M2 -15L7 -12',1.5)
+     }else{
+      if(height){
+       const tower=new Path2D('M-7 0Q-.9 -7 -.6 -21H.6Q.9 -7 7 0L0 -5Z')
+       ctx.lineWidth=halo?2.8:.65
+       ctx.stroke(tower);ctx.fill(tower)
+      }else line('M-5.5 0L0 -12L5.5 0',2.1)
+      ctx.beginPath();ctx.arc(0,-.7,halo?2.3:1.15,0,Math.PI*2);ctx.fill()
+     }
+     if(light==='H'){
+      ctx.translate(0,top)
+      for(let i=0;i<6;i++){
+       line('M0 -2L0 -6',1.35)
+       ctx.rotate(Math.PI/3)
+      }
+     }
+     ctx.restore()
+    }
+   }
+   map.addImage(key,ctx.getImageData(0,0,90,96),{pixelRatio:3})
+  }
+ }
+}
+
 export function obstacles(map,esc){
  let enabled=true,index,job=0,controller,status='Zoom in to level 9 for obstacle markers.'
  const hidden=new Set([0])
@@ -36,7 +89,7 @@ export function obstacles(map,esc){
   else hidden.add(k)
   refresh()
  }
- const color=['case',['==',['get','verified'],'O'],'#932451','#ad4800']
+ const color=['case',['==',['get','verified'],'O'],'#08589e','#ad4800']
  const updateNote=()=>{
   const note=document.getElementById('dofNote')
   if(note)note.textContent=description()
@@ -100,14 +153,15 @@ export function obstacles(map,esc){
       if(hidden.has(bandOf(agl))||lat<b.getSouth()||lat>b.getNorth()||wrap(lon-west-180)+180>span)continue
       data.features.push({type:'Feature',geometry:{type:'Point',coordinates:[lon,lat]},
        properties:{code,type,agl,msl,verified,light,h,v,count,city,state,country,
-        label:(verified==='U'?'? ':'')+msl+' ('+agl+')'}})
+        symbol:symbolKey(type,agl,count,light,verified),
+        label:(verified==='U'?'? ':'')+msl+'\n('+agl+')'}})
      }
     }
    }
    await Promise.all(Array.from({length:4},worker))
    if(id!==job)return
    src.setData(data)
-   status=(missing?'Incomplete tiles. ':'')+'Magenta verified · orange unverified. Labels in ft MSL (AGL).'
+   status=(missing?'Incomplete tiles. ':'')+'Blue verified · orange unverified. Labels in ft MSL (AGL).'
    updateNote()
   }catch{
    if(id!==job)return
@@ -118,12 +172,14 @@ export function obstacles(map,esc){
  }
  function install(){
   map.addSource('dof',{type:'geojson',data:empty()})
-  map.addLayer({id:'dof-point',source:'dof',type:'circle',minzoom:minZoom,
-   paint:{'circle-radius':['interpolate',['linear'],['zoom'],9,2.4,14,5],
-    'circle-color':color,'circle-stroke-width':1,'circle-stroke-color':'#fff'}})
+  registerSymbols(map)
+  map.addLayer({id:'dof-point',source:'dof',type:'symbol',minzoom:minZoom,
+   layout:{'icon-image':['get','symbol'],'icon-anchor':'bottom','icon-offset':[0,2],
+    'icon-size':['interpolate',['linear'],['zoom'],9,.58,13,.95,16,1.1],
+    'icon-allow-overlap':true,'icon-ignore-placement':true,'symbol-sort-key':['get','agl']}})
   map.addLayer({id:'dof-height',source:'dof',type:'symbol',minzoom:11,
    layout:{'text-field':['get','label'],'text-font':['Noto Sans Bold'],'text-size':11,
-    'symbol-sort-key':['-',['get','agl']],'text-anchor':'bottom','text-offset':[0,-.55],'text-padding':5},
+    'symbol-sort-key':['-',['get','agl']],'text-variable-anchor':['left','right'],'text-radial-offset':1.05,'text-padding':4},
    paint:{'text-color':color,'text-halo-color':'#fff','text-halo-width':1.6}})
   map.on('moveend',refresh)
   refresh()

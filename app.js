@@ -1,4 +1,4 @@
-import {obstacles} from './obstacles.js?v=bands'
+import {obstacles} from './obstacles.js?v=spire'
 import {installGlobe} from './globe.js'
 import {patterns} from './patterns.js?v=turns'
 import {track} from './track.js?v=turns'
