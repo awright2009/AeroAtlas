@@ -1,3 +1,4 @@
+import {installGlobe} from './globe.js'
 import {patterns} from './patterns.js?v=turns'
 import {track} from './track.js?v=turns'
 import {procedures} from './procedures.js'
@@ -96,6 +97,7 @@ function drawGrid(){
  map.getSource('graticule').setData(geo(lines))
 }
 function startLayers(){
+ if(offline)installGlobe(map,dataBase,()=>mode==='imagery'||mode==='cultural')
  for(const id of ['graticule','flight','measureLine'])map.addSource(id,{type:'geojson',data:geo([])})
  for(const [id,source,color,width,dash] of [['grid','graticule','#264662',1,[4,5]],['outline','flight','#fff',7],['course','flight','#9927df',4],['measure-line','measureLine','#182442',3,[3,2]]])
  map.addLayer({id,type:'line',source,layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':color,'line-width':width,'line-opacity':id==='grid'?.55:.96,...(dash?{'line-dasharray':dash}:{})}})

@@ -125,3 +125,22 @@ Open Nav log, choose the local takeoff date and time and verify the airport zone
 The [172S NAV III handbook](https://news.wayman.edu/files/C172S-G1000-POH.pdf#page=174) supplies a single 2,400 RPM cruise configuration. Figures 5-1 and 5-8 provide calibration and lean cruise estimates at 2,550 lb with speed fairings. Interpolate KTAS and GPH by pressure altitude (2,000–12,000 ft) and temperature (ISA ±20°C), then invert the airspeed calculation for IAS. Enter real fuel on board. The 53 gal default is usable capacity. The 1.4 gal allowance includes start, taxi and takeoff. Reserve minutes are a user setting. No climb or descent performance model. Verify the applicable POH, aircraft configuration and current weather independently.
 
 Choose Manual aircraft, enter the specific POH reference and values, then Save aircraft. Saving under the same name replaces that device profile. Manual profiles use fixed IAS, correction and burn with leg overrides. To add a table-driven preset, extend types in planning.js with the same units and ordering, then test against the relevant POH. Run node tools/test-planning.mjs and python tools/test-winds.py for offline tests.
+
+### Moving the library and rendering the globe
+
+Copy the complete AeroAtlas directory, including data, viewer, 3dep, sources,
+references, geo and AeroAtlas-Data. The regional packs alone omit world.mbtiles,
+world.tif and the full-latitude globe textures. Keep viewer/data/globe under
+the configured data root. To regenerate its 12 JPEGs from the original
+Natural Earth and Blue Marble images, use Python with NumPy and Pillow and
+run `python tools/build-globe.py PATH_TO_LIBRARY`.
+
+The offline world overview uses a normalized cube with six 64 by 64 grids.
+Between zoom 3.5 and 4.5 it fades into the local XYZ layers. Vector boundaries,
+labels and detailed terrain still use MapLibre. Test mesh closure and winding
+with `node tools/test-globe.mjs`.
+
+The navigation log caches up to 512 WMM2025 estimates on the device by UTC
+day, starting position and altitude. Clear an override to resume automatic
+estimates. Fill variation refreshes modeled entries. Print on landscape Letter
+for eight staggered legs per page, with the last fix repeated on the next page.
