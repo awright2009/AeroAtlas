@@ -57,3 +57,6 @@ footer{height:35px;color:#d6e5fb;gap:18px;padding:0 22px;font-size:11.5px;font-w
 #spaceOptions .sampleT{filter:blur(1.5px)}
 #spaceOptions p,.spaceInfo small{font-size:11px;color:#53647a;line-height:1.4}
 .spaceInfo{border-block:1px solid #d7e0ea;margin:9px 0;padding:8px 0;max-height:180px;overflow:auto;font-size:12px}
+
+.air.navaid{color:#7027a4;border-color:#7027a4;background:#fffaff;border-radius:5px}
+.air.navaid span{color:#571887}

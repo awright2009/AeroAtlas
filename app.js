@@ -31,6 +31,7 @@ const airports=db.map(([code,name,lat,lon,ft,type,iata,city,old,lid,state,use,ru
 })
 const airInfo=a=>[a.city,a.state,a.use==='PR'?'Private use':a.use==='PU'?'Public use':'',a.turf?'Grass':''].filter(Boolean).join(' · ')
 function runwayInfo(a){
+ if(a?.aid)return '<p><strong>'+esc(aidInfo(a))+'</strong></p><p>'+esc(a.status)+'</p><p class="caption">FAA NASR · '+esc(a.cycle)+' · Static data</p>'
  if(!a?.use)return ''
  return '<p>'+esc(airInfo(a))+'</p><details class="runwayList"><summary>Runways ('+a.runways.length+')</summary>'+a.runways.map(([id,len,width,surface])=>'<p class="rwy">'+esc(id)+' · '+esc(len||'?')+' × '+esc(width||'?')+' ft · '+esc(surface.replace('TURF','Turf'))+'</p>').join('')+'<p class="caption">FAA NASR · 26 Nov 2026</p></details>'
 }
@@ -109,10 +110,55 @@ function marker(a,selected,index){
  el.onclick=e=>{e.stopPropagation();choose(a,index)}
  return new maplibregl.Marker({element:el}).setLngLat(pos(a)).addTo(map)
 }
+let aidsOn=false,aidData,aidLoad
+async function toggleAids(enabled){
+ aidsOn=enabled
+ closePop()
+ refreshMarkers()
+ if(!enabled||aidData)return
+ try{
+  aidLoad??=getData('data/navaids.json').then(r=>{
+   if(!r.ok)throw Error('NavAid index unavailable')
+   return r.json()
+  })
+  aidData=await aidLoad
+  if(aidsOn)refreshMarkers()
+ }catch{
+  aidLoad=null
+  if(!aidsOn)return
+  aidsOn=false
+  if($('#navaids'))$('#navaids').checked=false
+  toast('NavAid data unavailable in this local library.')
+ }
+}
+function aidInfo(a){
+ return [a.aid,a.frequency,a.channel&&'CH '+a.channel].filter(Boolean).join(' · ')
+}
+function aidMarker(a){
+ const el=document.createElement('button')
+ el.className='air navaid'
+ el.title=[a.code,a.name,aidInfo(a),a.status].join(' · ')
+ el.setAttribute('aria-label',el.title)
+ const shape=a.aid.includes('NDB')?'<circle cx="12" cy="12" r="9" stroke-dasharray="2 2"/>':
+  '<path d="M3 12 7.5 4h9l4.5 8-4.5 8h-9Z"/>'
+ el.innerHTML='<svg viewBox="0 0 24 24" width="21" height="21" stroke="currentColor" stroke-width="2" fill="none">'+shape+'<circle cx="12" cy="12" r="2" fill="currentColor"/></svg><span>'+esc(a.code)+'</span>'
+ el.onclick=e=>{e.stopPropagation();choose(a)}
+ return new maplibregl.Marker({element:el}).setLngLat(pos(a)).addTo(map)
+}
 function refreshMarkers(){
  navs.forEach(m=>m.remove());navs=[]
  const b=map.getBounds(),z=map.getZoom(),used=flightOn?route.map(a=>map.project(pos(a))):[]
  const c=map.getCenter()
+ if(aidsOn&&aidData&&z>=4){
+  for(const a of aidData){
+   if(!b.contains(pos(a))||flightOn&&route.some(r=>r.aid&&leg(r,a).nm<.001))continue
+   const p=map.project(pos(a))
+   if(used.some(q=>Math.abs(p.x-q.x)<46&&Math.abs(p.y-q.y)<43))continue
+   used.push(p);navs.push(aidMarker(a))
+   if(navs.length>=120)break
+  }
+ }
+ const aidCount=navs.length
  if((closedOn||selectedClosed)&&z>=8.5){
   for(const a of closedSites){
    if(!closedOn&&selectedClosed!==a.code)continue
@@ -120,7 +166,7 @@ function refreshMarkers(){
    const p=map.project(pos(a))
    if(used.some(q=>Math.abs(p.x-q.x)<60&&Math.abs(p.y-q.y)<45))continue
    used.push(p);navs.push(marker(a,false))
-   if(navs.length>=65)break
+   if(navs.length-aidCount>=65)break
   }
  }
  if(!airOn||z<4||(mode==='cultural'&&z>=12))return
@@ -132,7 +178,7 @@ function refreshMarkers(){
   const p=map.project(pos(a))
   if(used.some(q=>Math.hypot(p.x-q.x,p.y-q.y)<(z<8?105:z<10?53:38)))continue
   used.push(p);navs.push(marker(a,false))
-  if(navs.length>=140)break
+  if(navs.length-aidCount>=140)break
  }
 }
 function draw(){
@@ -202,10 +248,10 @@ function xyz(a){
 }
 function details(a,i){
  closePop()
- const entry=lookup.get(a.code)
+ const entry=!a.aid&&lookup.get(a.code)
  if(entry&&leg(a,entry).nm<.5)a={...entry,...a}
  const buttons='<div class="actions">'+(a.closed?'':i==null?'<button class="primary" id="put">'+icon('Plus',16)+'Add to route</button>':'<button class="outlined" id="up" aria-label="Move up" '+(i===0?'disabled':'')+'>'+icon('ArrowUp',16)+'</button><button class="outlined" id="down" aria-label="Move down" '+(i===route.length-1?'disabled':'')+'>'+icon('ArrowDown',16)+'</button><button class="outlined" id="remove">Remove</button>')+'<button class="tiny" id="copy" title="Copy coordinates">'+icon('Crosshair',16)+'</button></div>'
- popup=new maplibregl.Popup({offset:15,maxWidth:'310px',focusAfterOpen:false,closeOnClick:false}).setLngLat(pos(a)).setHTML('<h2>'+esc(a.closed?'CLOSED · '+a.ident:a.code||'Map point')+'</h2><p>'+esc(a.name===coords(a)?'':a.name||'')+'</p><p>'+coords(a)+'</p><p class="caption">XYZ &nbsp;'+xyz(a)+'</p>'+(a.ft!=null?'<p>Elevation '+a.ft.toLocaleString()+' ft</p>':'')+(a.closed?'<p>Historical reference only · OurAirports</p>'+(a.history?'<p><a href="'+esc(a.history)+'" target="_blank" rel="noopener">Historical charts and photos ↗</a></p>':''):'')+(entry&&!a.closed&&leg(a,entry).nm<.5?'<div class="refLinks">Checking airport references…</div>':'')+spaces.details(a)+runwayInfo(a)+(hasCulture(a.code)?'<button class="outlined" id="exploreAir">Explore airfield</button>':'')+buttons).addTo(map)
+ popup=new maplibregl.Popup({offset:15,maxWidth:'310px',focusAfterOpen:false,closeOnClick:false}).setLngLat(pos(a)).setHTML('<h2>'+esc(a.closed?'CLOSED · '+a.ident:a.code||'Map point')+'</h2><p>'+esc(a.name===coords(a)?'':a.name||'')+'</p><p>'+coords(a)+'</p><p class="caption">XYZ &nbsp;'+xyz(a)+'</p>'+(a.ft!=null?'<p>Elevation '+a.ft.toLocaleString()+' ft</p>':'')+(a.closed?'<p>Historical reference only · OurAirports</p>'+(a.history?'<p><a href="'+esc(a.history)+'" target="_blank" rel="noopener">Historical charts and photos ↗</a></p>':''):'')+(entry&&!a.closed&&leg(a,entry).nm<.5?'<div class="refLinks">Checking airport references…</div>':'')+spaces.details(a)+runwayInfo(a)+(!a.aid&&hasCulture(a.code)?'<button class="outlined" id="exploreAir">Explore airfield</button>':'')+buttons).addTo(map)
  const links=popup.getElement().querySelector('.refLinks')
  if(links){
   const active=popup
@@ -295,7 +341,7 @@ function panel(kind){
  const title={settings:'Settings',layers:'Map layers',files:'Saved routes'}[kind]
  let b='<div class="title"><h2>'+title+'</h2><button id="exitPanel" aria-label="Close panel">'+icon('X')+'</button></div>'
  if(kind==='layers')b+='<div style="display:flex;gap:6px;margin:8px 0">'+['World','Alaska','Hawaii'].map(name=>'<button class="outlined" data-area="'+name+'">'+name+'</button>').join('')+'</div>'
- if(kind==='layers')b+=['terrain','imagery','sectional','cultural'].map((m,i)=>'<button data-base="'+m+'" class="item '+(mode===m?'active':'')+'">'+icon(['Mountain','Satellite','Map','Grid2x2'][i])+'<div class="body"><strong>'+['Terrain','Satellite','FAA sectional','Cultural'][i]+'</strong><small>'+['Elevation, roads and water','Blue Marble · Stored USGS and NAIP imagery',offline?'US incl. AK and HI · 29 Oct 2026':'Dallas–Fort Worth · 29 Oct 2026','Airfields · Roofs, taxiways and diagrams'][i]+'</small></div>'+(mode===m?icon('Check'):'')+'</button>').join('')+spaces.controls()+check('air','Airport markers',airOn)+check('international','International airports',international)+check('retired','Show closed airports',closedOn)+check('grass','Show grass strips',grassOn)+check('private','Include private fields',privateOn)+check('flight','Flight path',flightOn)+check('names','Place names',labels)+check('lines','Latitude / longitude grid',grid)+'<p class="caption">The FAA edition is fixed. Check for gaps along sheet edges. Airport symbols and route lines are independent overlays.</p>'
+ if(kind==='layers')b+=['terrain','imagery','sectional','cultural'].map((m,i)=>'<button data-base="'+m+'" class="item '+(mode===m?'active':'')+'">'+icon(['Mountain','Satellite','Map','Grid2x2'][i])+'<div class="body"><strong>'+['Terrain','Satellite','FAA sectional','Cultural'][i]+'</strong><small>'+['Elevation, roads and water','Blue Marble · Stored USGS and NAIP imagery',offline?'US incl. AK and HI · 29 Oct 2026':'Dallas–Fort Worth · 29 Oct 2026','Airfields · Roofs, taxiways and diagrams'][i]+'</small></div>'+(mode===m?icon('Check'):'')+'</button>').join('')+spaces.controls()+check('air','Airport markers',airOn)+check('navaids','NavAids',aidsOn)+check('international','International airports',international)+check('retired','Show closed airports',closedOn)+check('grass','Show grass strips',grassOn)+check('private','Include private fields',privateOn)+check('flight','Flight path',flightOn)+check('names','Place names',labels)+check('lines','Latitude / longitude grid',grid)+'<p class="caption">The FAA edition is fixed. Check for gaps along sheet edges. Airport symbols and route lines are independent overlays.</p>'
  if(kind==='settings')b+=menuBtn('log','Route','Aircraft & navigation log')+'<label class="row">3D relief ×<input type="number" id="exag" min="1" max="4" step=".1" value="'+exag+'"></label>'+menuBtn('files','FolderOpen','Saved routes')+menuBtn('load','Upload','Import route')+menuBtn('home','Mountain','Lake Tahoe example')+menuBtn('dfw','Map','Dallas–Fort Worth example')+'<p class="caption">Distances use great-circle calculations. Courses are true. Times use the nav log and assume steady conditions per leg. Coordinates use WGS84 latitude, longitude.</p><p class="caption">Experimental viewer only. Never use for flight navigation. Terrain may be exaggerated.</p>'
  if(kind==='files')b+=saved.map((s,i)=>'<div class="row"><button class="item" data-open="'+i+'"><div class="body"><strong>'+esc(s.title)+'</strong><small>'+total(s.waypoints).toFixed(1)+' NM</small></div></button><button class="tiny" data-delete="'+i+'" aria-label="Delete route">'+icon('Trash2',16)+'</button></div>').join('')+(!saved.length?'<p class="empty">No routes saved in this browser.</p>':'')+menuBtn('load','Upload','Import route')+menuBtn('home','Mountain','Lake Tahoe example')+menuBtn('dfw','Map','Dallas–Fort Worth example')
  if(offline&&kind==='layers')b+='<p id="capacity" class="caption">Checking local coverage…</p>'
@@ -331,6 +377,7 @@ picker.onchange=({target:t})=>{
  case 'grass':grassOn=t.checked;refreshMarkers();break
  case 'private':privateOn=t.checked;refreshMarkers();break
  case 'international':international=t.checked;closePop();refreshMarkers();break
+ case 'navaids':toggleAids(t.checked);break
  case 'air':airOn=t.checked;refreshMarkers();break
  case 'flight':flightOn=t.checked;draw();break
  case 'lines':grid=t.checked;drawGrid();break
