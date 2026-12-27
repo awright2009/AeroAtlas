@@ -17,6 +17,9 @@ with tempfile.TemporaryDirectory() as temp:
         build(root/'test.zip', root, datetime.date.fromisoformat(date), 'v0.1.0')
     index = root/'viewer/data/dof/index.json'
     cycle([row,second],'2026-11-24')
+    summary = json.loads(index.read_bytes())
+    assert summary['bands'] == {'0': 2}
+    assert all(value == [0] for value in summary['tileBands'].values())
     initial = next(root.glob('history/*/index.json'))
     assert initial.read_bytes() == index.read_bytes()
     cycle([second,row.replace('00241','00242')],'2027-01-19')

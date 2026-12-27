@@ -79,8 +79,11 @@ def build(archive, output, release, base):
     if prior and (prior['base'] != base or prior['release'] > str(release)):
         raise ValueError('Wrong base or older release')
     index = dict(schema=1, base=base, release=str(release), currency=str(date), zoom=ZOOM,
-                 count=len(seen), archive=archive.name, sha256=digest(archive.read_bytes()), tiles={})
+                 count=len(seen), archive=archive.name, sha256=digest(archive.read_bytes()), tiles={}, bands=collections.Counter(), tileBands={})
     for key, rows in sorted(groups.items()):
+        counts = collections.Counter(row[4] // 1000 for row in rows)
+        index['bands'].update(counts)
+        index['tileBands'][key] = sorted(counts)
         data = encode(sorted(rows))
         h = digest(data)
         publish(root/'tiles'/(h+'.json'), data)

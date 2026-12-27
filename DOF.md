@@ -2,13 +2,13 @@
 
 Use the [FAA Digital Obstacle File](https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/dof/) nationwide ZIP and [record layout](https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/dof/media/DOF_README_05-21-2026.pdf). The first overlay uses DOF_261122.zip, current through November 22, 2026 and published November 24. The full DOF.DAT is authoritative for each import. Coverage outside the US is limited. This is a dated visualization, unsuitable for navigation or clearance decisions.
 
-Map layers → FAA obstacles is checked on startup. Markers start at zoom 9. Labels at zoom 11 show top elevation in feet MSL and height above ground in parentheses. Orange with a question mark indicates an unverified FAA record, magenta indicates verified. Click a marker to inspect the identifier, location, heights and raw lighting and accuracy codes. A marker can represent several structures. Reload after installing a new cycle.
+Map layers → FAA obstacles is checked on startup. Expand Height above ground (AGL) to toggle populated 1,000 ft intervals. Heights below 1,000 ft are hidden by default. Empty bands are omitted. Markers start at zoom 9. Labels at zoom 11 show top elevation in feet MSL and height above ground in parentheses. Orange with a question mark indicates an unverified FAA record, magenta indicates verified. Click a marker to inspect the identifier, location, heights and raw lighting and accuracy codes. A marker can represent several structures. Reload after installing a new cycle.
 
 ## Install over the tagged release
 
 Keep the data and web archives separate. Extract the DOF data ZIP at the library root, alongside data and viewer. For a separate overlay instead, extract it in its own directory and set AEROATLAS_DOF_ROOT to this directory on the updated Python server. AEROATLAS_ROOT continues to point at the original library. The original tagged server can serve the merged data from viewer/data/dof without changing Python. The index must be installed after its tiles. Restart the service if changing environment variables.
 
-Extract the web patch over the static Apache website. It adds obstacles.js and replaces app.js and index.html. Keep your existing config.js. Update only from v0.1.0 or an equivalent tree. Use the full new static bundle for a fresh site. No additional external requests are used.
+Extract the web patch over the static Apache website. It adds obstacles.js and replaces app.js, style.css and index.html. Keep your existing config.js. Update only from v0.1.0 or an equivalent tree. Use the full new static bundle for a fresh site. No additional external requests are used.
 
 ## Build the next cycle
 

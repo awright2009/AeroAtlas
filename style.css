@@ -109,3 +109,8 @@ footer{height:35px;color:#d6e5fb;gap:18px;padding:0 22px;font-size:11.5px;font-w
 .withPatterns #planScroll{min-height:min(170px,25vh)}
 .withPatterns{overflow-y:auto}
 @media(max-height:540px){.withPatterns #planScroll{overflow:visible;min-height:auto}}
+
+#dofBands{background:#f2f6fc;border-radius:9px;padding:8px 10px;color:#233b5d}
+#dofBands summary{cursor:pointer;font-size:12px;font-weight:600}
+#dofBands .row{min-height:32px;font-size:12px}
+#dofNote:empty{display:none}
