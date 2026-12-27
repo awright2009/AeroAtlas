@@ -1,4 +1,4 @@
-import {profile,crossings,conflicts,avoid} from './profile.js'
+import {profile,crossings,conflicts,avoid} from './profile.js?v=circuit'
 
 // A 2D canvas follows MapLibre's custom-layer camera. Altitude is MSL, so it
 // never inherits the elevation of individual terrain pixels under the route.
@@ -58,7 +58,7 @@ export function track(map,nav,spaces,sample,lookup,render,settings){
    ctx.strokeStyle='#9225dc';ctx.lineWidth=4;ctx.stroke()
   }
   for(let i=0;i<legs.length;i++){
-   const leg=legs[i],mid=leg.at(.5),pt=screen(geometry[i][16])
+   const leg=legs[i],mid=leg.at(.5),pt=screen(mercator(mid))
    if(!pt||pt[0]<0||pt[0]>w||pt[1]<0||pt[1]>h)continue
    const ground=map.project([mid.lon,mid.lat])
    ctx.strokeStyle='#673192';ctx.lineWidth=1.5;ctx.setLineDash([3,4])
@@ -89,7 +89,7 @@ export function track(map,nav,spaces,sample,lookup,render,settings){
   }
   if(id!==generation)return
   const data=nav.export(),levels=legs.map(l=>l.alt)
-  const proposed=avoid(route,levels,data.legs.map(l=>l.alt!=null),intervals,terrain)
+  const proposed=avoid(route,levels,data.legs.map(l=>l.alt!=null),intervals,terrain,lengths)
   let changes=0,alerts=0
   for(let i=0;i<legs.length;i++){
    const item=document.querySelector('[data-screen="'+i+'"]')
@@ -97,7 +97,10 @@ export function track(map,nav,spaces,sample,lookup,render,settings){
    const flags=[]
    if(!intervals[i])flags.push('Outside airspace screen')
    else{
-    const hits=conflicts(legs[i],intervals[i])
+    const l=legs[i],hits=conflicts(l,intervals[i])
+    for(const [j,piece] of (l.pieces||[]).entries()){
+     if(j!==l.cruise)hits.push(...conflicts(piece,crossings(piece,records)))
+    }
     if(hits.length){
      flags.push('Intersects class '+[...new Set(hits.map(h=>h.p.kind))].join('/'))
      item.title=[...new Set(hits.map(h=>h.p.name+' '+h.p.sector))].join('\n')
@@ -112,27 +115,29 @@ export function track(map,nav,spaces,sample,lookup,render,settings){
   screened={proposed,levels}
   button.disabled=!changes
   button.textContent=changes?'Apply higher cruise · '+changes+' leg'+(changes===1?'':'s'):'No higher option to apply'
-  note.textContent=(alerts?alerts+' leg(s) to review. ':'No sampled conflicts. ')+'Static B/C/D only · coarse terrain · no obstacle, performance or clearance checks.'
+  note.textContent=(alerts?alerts+' leg(s) to review. ':'No sampled conflicts. ')+'Static B/C/D only · coarse en route terrain · no obstacle, performance or clearance checks.'
  }
  button.onclick=()=>{
   if(!screened)return
   nav.raise(screened.proposed,screened.levels)
   render()
  }
- function update(points,lengths){
+ const mercator=p=>maplibregl.MercatorCoordinate.fromLngLat([p.lon,p.lat],p.ft*.3048)
+ function update(points,lengths,patterns,sliding){
   const id=++generation
-  route=points.map(airport)
+  route=patterns?points.map(a=>({...a,ft:null})):points.map(airport)
   const data=nav.export()
-  legs=profile(route,data.legs.map(l=>l.alt??data.aircraft.alt))
-  geometry=legs.map(l=>Array.from({length:33},(_,j)=>{
-   const p=l.at(j/32)
-   return maplibregl.MercatorCoordinate.fromLngLat([p.lon,p.lat],p.ft*.3048)
+  legs=profile(route,data.legs.map(l=>l.alt??data.aircraft.alt),lengths)
+  geometry=legs.map(l=>(l.pieces||[l]).flatMap((part,j)=>{
+   const n=l.pieces&&j!==l.cruise?1:32
+   return Array.from({length:n+1},(_,k)=>mercator(part.at(k/n)))
   }))
   map.triggerRepaint()
   panel.hidden=!legs.length;button.disabled=true;screened=null
   if(!legs.length)return
   note.textContent='Checking local terrain and B/C/D shelves…'
   button.textContent='Check cruise levels'
+  if(sliding)return
   analyze(id,lengths).catch(e=>{
    if(id===generation)note.textContent='Screen unavailable. Check local airspace data.'
    console.warn(e)

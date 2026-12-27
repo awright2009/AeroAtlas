@@ -2,8 +2,20 @@
 // Interpolate along the displayed Mercator line, including short dateline crossings.
 const rad=Math.PI/180
 const north=lat=>Math.asinh(Math.tan(lat*rad))/rad
-export function profile(route,levels){
+export function profile(route,levels,paths=[]){
  return levels.map((alt,i)=>{
+  const path=paths[i]
+  if(path?.shape){
+   const pieces=path.shape.slice(1).map((q,j)=>{
+    const p=path.shape[j]
+    const part=profile([{...p,ft:p.ft??levels[i-1]??alt},q],[alt])[0]
+    if(j===path.cruise)return part
+    const project=part.at
+    part.at=t=>({...project(t),ft:p.ft+t*(q.ft-p.ft)})
+    return part
+   })
+   return {...pieces[path.cruise],pieces,cruise:path.cruise}
+  }
   const a=route[i],b=route[i+1],dx=((b.lon-a.lon+540)%360)-180
   const y=north(a.lat),dy=north(b.lat)-y
   const start=i?levels[i-1]:a.ft??alt,end=i===levels.length-1?b.ft??alt:alt
@@ -52,15 +64,15 @@ export function conflicts(leg,intervals){
  })
 }
 // Try higher inherited cruise levels. Never lower a leg or change a manual altitude.
-export function avoid(route,levels,manual,intervals,terrain){
+export function avoid(route,levels,manual,intervals,terrain,paths=[]){
  const result=[...levels]
  for(let i=0;i<levels.length;i++){
   if(manual[i]||!intervals[i]||!terrain[i])continue
-  const legs=profile(route,result)
+  const legs=profile(route,result,paths)
   if(!conflicts(legs[i],intervals[i]).length)continue
   for(let alt=levels[i]+2000;alt<=9500;alt+=2000){
    const candidate=result.slice();candidate[i]=alt
-   const test=profile(route,candidate)
+   const test=profile(route,candidate,paths)
    if(conflicts(test[i],intervals[i]).length)continue
    if(terrain[i].some(({t,ft})=>ft>=test[i].at(t).ft))continue
    // The following leg starts at this level. Do not create a new conflict there.

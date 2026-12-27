@@ -36,6 +36,12 @@ function time(m){
  const t=Math.round(m)
  return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')
 }
+export function calculatePath(l,a,p){
+ if(!l.parts)return calculate(l,a,p)
+ const pieces=l.parts.filter(v=>v.nm>.00001).map(v=>calculate(v,a,p))
+ const hours=pieces.reduce((t,v)=>t+v.hours,0),burn=pieces.reduce((t,v)=>t+v.burn,0)
+ return {...calculate(l,a,p),hours,burn,gs:l.nm/hours,error:pieces.find(v=>v.error)?.error||''}
+}
 export function planner(getRoute,legs,render,esc){
  let p={...aircraft},inputs=new Map()
  try{p=clean(JSON.parse(localStorage.getItem('atlas-aircraft')),aircraft)}catch{}
@@ -50,7 +56,7 @@ export function planner(getRoute,legs,render,esc){
  function rows(){return keys().map(k=>inputs.get(k)||{})}
  function result(){
   const route=getRoute(),data=rows()
-  const list=legs(route).map((l,i)=>calculate(l,data[i],p))
+  const list=legs(route).map((l,i)=>calculatePath(l,data[i],p))
   const valid=list.every(l=>!l.error)
   const hours=valid?list.reduce((t,l)=>t+l.hours,0):null
   const trip=valid?list.reduce((t,l)=>t+l.burn,0):null
@@ -75,7 +81,7 @@ export function planner(getRoute,legs,render,esc){
     const cells=['fix','dir','alt','pa','from','wind','temp','ias','correction','cas','tas','wca','th','variation','mh','deviation','ch','nm','left','gs','ete','eta','flow','burn','remaining']
     return '<tr>'+cells.map(k=>k==='fix'?'<th>'+esc(route[i].code)+' → '+esc(route[i+1].code)+'</th>':limits[k]?'<td>'+input(k,a,i)+'</td>':'<td data-out="'+k+'"></td>').join('')+'</tr>'
    }).join('')+'</tbody></table></div><p id="logIssues"></p>'+
-   '<p>Blue fields are editable. Blank IAS, CAS correction, altitude and flow inherit the aircraft values. Enter the POH correction for each IAS and configuration. Pressure altitude defaults to the entered altitude and temperature defaults to ISA. Wind is from true north in knots and defaults to calm.</p>'+
+   '<p>With traffic patterns, course and headings describe the connecting segment. Distance, average GS, time and fuel include each turn segment using the same leg airspeed, altitude, wind and flow. Blue fields are editable. Blank IAS, CAS correction, altitude and flow inherit the aircraft values. Enter the POH correction for each IAS and configuration. Pressure altitude defaults to the entered altitude and temperature defaults to ISA. Wind is from true north in knots and defaults to calm.</p>'+
    '<p>WCA is positive right. Variation and compass deviation are positive east and negative west. Fill variation estimates blank values offline with WMM2025 at each starting fix using today’s date and planned altitude. Enter deviation from the aircraft compass card. Times are h:mm. Fuel assumes steady flight per leg plus taxi and a reserve at aircraft flow. Map climbs and descents are illustrative. No performance, weather or clearance checks.</p><p>Experimental estimates only · Verify aircraft data and all inputs before use. Save route to retain leg settings.</p>'
   d.querySelector('#wmm').onclick=()=>{
    try{

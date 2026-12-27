@@ -1,11 +1,12 @@
-import {track} from './track.js'
+import {patterns} from './patterns.js'
+import {track} from './track.js?v=circuit'
 import {procedures} from './procedures.js'
 import {geometry,runways} from './runways.js?v=pairs'
 import {base as dataBase,getData} from './endpoints.js'
-import {airspace} from './airspace.js?v=vertical'
+import {airspace} from './airspace.js?v=circuit'
 import {references} from './references.js?v=pairs'
 import {culture,hasCulture,closedSites} from './cultural.js?v=pairs'
-import {planner} from './flight.js?v=vertical'
+import {planner} from './flight.js?v=circuit'
 import {detailed,rasterLevel,layers,style,demSource,tile,sample,offline,origin} from './tiles.js?v=world2'
 const $=q=>document.querySelector(q), $$=q=>[...document.querySelectorAll(q)]
 const icon=(name,size=18)=>'<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">'+icons[name].map(([tag,attr])=>'<'+tag+' '+Object.entries(attr).map(([k,v])=>k+'="'+v+'"').join(' ')+'/>').join('')+'</svg>'
@@ -64,7 +65,9 @@ function leg(a,b){
 }
 const lengths=arr=>arr.slice(1).map((b,i)=>leg(arr[i],b))
 const total=arr=>lengths(arr).reduce((d,v)=>v.nm+d,0)
-const nav=planner(()=>route,lengths,render,esc)
+const circuits=patterns(()=>route,lookup,leg,render,()=>getData('data/patterns.json').then(r=>r.json()),esc)
+const planned=circuits.paths
+const nav=planner(()=>route,planned,render,esc)
 const minutes=h=>{if(!Number.isFinite(h))return '—';let t=Math.round(h*60);return (t>=60?Math.floor(t/60)+'h ':'')+(t%60)+' min'}
 const bearing=n=>String(Math.round(n)%360).padStart(3,'0')+'°'
 const initialZoom=()=>Math.min(10.22,Math.max(7.5,Math.log2(Math.min((innerHeight-105)*.65*360*.775/.425,(innerWidth-(mobile()?70:420))*.78*360/.5)/512)))
@@ -211,14 +214,15 @@ function refreshMarkers(){
 function draw(){
  if(!map.getSource('flight'))return
  markers.forEach(m=>m.remove());markers=[]
- path('flight',flightOn?route:[])
+ const paths=flightOn?planned(route):[]
+ map.getSource('flight').setData(geo(paths.map((l,i)=>line((l.shape||route.slice(i,i+2)).map(pos)))))
  const elevated=is3d&&map.getZoom()>=6
  map.setPaintProperty('course','line-opacity',elevated?.23:1)
  map.setPaintProperty('outline','line-opacity',elevated?.32:1)
  if(flightOn){
   route.forEach((a,i)=>markers.push(marker(a,true,i)))
-  lengths(route).forEach((l,i)=>{
-   const a=route[i],b=route[i+1]
+  paths.forEach((l,i)=>{
+   const [a,b]=l.shape?l.shape.slice(l.cruise,l.cruise+2):route.slice(i,i+2)
    const A=map.project(pos(a)),B=map.project(pos(b))
    if(Math.hypot(A.x-B.x,A.y-B.y)<105)return
    const el=document.createElement('div');el.style.pointerEvents='none'
@@ -229,14 +233,23 @@ function draw(){
  }
  refreshMarkers()
 }
-function render(){
- const nm=total(route),calc=nav.result(),settings=nav.export()
+function render(sliding=false){
+ const paths=planned(route),nm=paths.reduce((t,l)=>t+l.nm,0),calc=nav.result(),settings=nav.export()
  $('#stats').innerHTML='<div><label>'+icon('Route',15)+'Total distance</label><strong>'+nm.toFixed(1)+' <small>NM</small></strong></div><div title="Based on navigation log"><label>'+icon('Clock3',15)+'Est. time</label><strong>'+minutes(calc.hours).replace(' min',' <small>min</small>')+'</strong></div>'
- $('#waypoints').innerHTML=route.map((a,i)=>{
-  const l=i&&leg(route[i-1],a)
-  return (i?'<div class="leg">'+bearing(l.dir)+'T <b></b> '+l.nm.toFixed(1)+' NM <b></b> '+(calc.list[i-1].error?'Check log':minutes(calc.list[i-1].hours))+'</div><button class="legAlt" data-alt="'+(i-1)+'">'+(settings.legs[i-1].alt??settings.aircraft.alt)+' ft MSL · '+(settings.legs[i-1].alt==null?'Default':'Leg')+'</button><div class="legCheck" data-screen="'+(i-1)+'"></div>':'')+'<div class="stop '+(!i?'first':i===route.length-1?'last':'')+'"><span class="dot"></span><button class="body" data-fly="'+i+'"><strong>'+esc(a.code)+'</strong><small>'+esc(a.name)+'</small></button><button class="tiny" data-remove="'+i+'" aria-label="Remove '+esc(a.code)+'">'+icon('X',16)+'</button></div>'
+ const box=$('#waypoints'),scroll=$('#planScroll').scrollTop
+ $('#plan').classList.toggle('withPatterns',circuits.active())
+ const delta=nm-total(route)
+ $('#patternNote').hidden=!circuits.active()
+ $('#patternNote').textContent=(delta>=0?'+':'')+delta.toFixed(1)+' NM vs direct · schematic only. Verify runway, traffic and ATC instructions.'
+ if(sliding===true){
+  box.querySelectorAll('.leg').forEach((el,i)=>el.innerHTML=legText(paths[i],i))
+ }else box.innerHTML=route.map((a,i)=>{
+  const l=i&&paths[i-1]
+  return (i?'<div class="leg">'+legText(l,i-1)+'</div><button class="legAlt" data-alt="'+(i-1)+'">'+(settings.legs[i-1].alt??settings.aircraft.alt)+' ft MSL · '+(settings.legs[i-1].alt==null?'Default':'Leg')+'</button><div class="legCheck" data-screen="'+(i-1)+'"></div>':'')+'<div class="stop '+(!i?'first':i===route.length-1?'last':'')+'"><span class="dot"></span><button class="body" data-fly="'+i+'"><strong>'+esc(a.code)+'</strong><small>'+esc(a.name)+'</small></button><button class="tiny" data-remove="'+i+'" aria-label="Remove '+esc(a.code)+'">'+icon('X',16)+'</button></div>'+circuits.controls(a,i,route.length)
  }).join('')||'<div class="empty">Search for an airport or select a location on the map to start a route.</div>'
- airborne.update(route,lengths(route))
+ function legText(l,i){return bearing(l.dir)+'T <b></b> '+l.nm.toFixed(1)+' NM <b></b> '+(calc.list[i].error?'Check log':minutes(calc.list[i].hours))}
+ $('#planScroll').scrollTop=scroll
+ airborne.update(route,paths,circuits.active(),sliding===true)
  $('#save').disabled=$('#download').disabled=!route.length
  draw()
 }
@@ -244,6 +257,15 @@ const closePop=()=>{popup?.remove();popup=null}
 function remove(i){route.splice(i,1);closePop();render()}
 $('#waypoints').onclick=e=>{
  const btn=e.target.closest('button');if(!btn)return
+ if('zoom' in btn.dataset){
+  const i=+btn.dataset.zoom,paths=planned(route),bounds=new maplibregl.LngLatBounds()
+  const incoming=paths[i-1],outgoing=paths[i]
+  const points=[route[i],...incoming?.shape?.slice(incoming.cruise+1)||[],...outgoing?.shape?.slice(0,outgoing.cruise+1)||[]]
+  for(const p of points)bounds.extend(pos(p))
+  if(mobile())plan(false)
+  map.fitBounds(bounds,{padding:{left:mobile()?40:Math.min(385,innerWidth*.48),right:Math.min(95,innerWidth*.2),top:Math.min(75,innerHeight*.15),bottom:Math.min(125,innerHeight*.2)},maxZoom:14,duration:500,pitch:is3d?+$('#angle').value:0})
+  return
+ }
  if('alt' in btn.dataset){
   nav.open()
   const input=document.querySelector('#logbook input[data-key="alt"][data-row="'+btn.dataset.alt+'"]')
@@ -274,8 +296,8 @@ function append(a){
  if(route.length>=50){toast('Limit of 50 waypoints');return}
  if(route.length&&leg(route.at(-1),a).nm<.001){toast('Already the last waypoint');return}
  if(!a.code){let code;do{code='WP'+String(custom++).padStart(2,'0')}while(route.some(r=>r.code===code));a={...a,code,name:coords(a)}}
- route.push(a);flightOn=true;closePop();endTool();render();plan(true)
- $('#waypoints').scrollTop=$('#waypoints').scrollHeight
+ route.push({...a});flightOn=true;closePop();endTool();render();plan(true)
+ $('#planScroll').scrollTop=$('#planScroll').scrollHeight
 }
 function xyz(a){
  if(mode==='cultural')return tile(a.lat,a.lon,showCulture.level(a.lat,a.lon)).join(' / ')
@@ -329,7 +351,7 @@ function fit(){
  if(!route.length)return toast('Add a waypoint first')
  if(mobile())plan(false)
  if(mode==='sectional'&&route.some(a=>!inChart(a)))switchMap('terrain',false)
- const b=new maplibregl.LngLatBounds();route.forEach(a=>b.extend(pos(a)))
+ const b=new maplibregl.LngLatBounds();route.forEach(a=>b.extend(pos(a)));planned(route).forEach(l=>l.shape?.forEach(p=>b.extend(pos(p))))
  map.setPadding({top:0,bottom:0,left:0,right:0})
  map.fitBounds(b,{padding:{left:mobile()||$('#plan').hidden?50:Math.min(390,innerWidth/2),right:mobile()?76:125,top:Math.min(110,innerHeight*.18),bottom:Math.min(140,innerHeight*.22)},maxZoom:12,duration:650,pitch:is3d?+$('#angle').value:0})
 }
@@ -344,11 +366,11 @@ menu.onclick=e=>{
  if(k==='reverse'){route.reverse();closePop();render()}
  else if(k==='fit')fit()
  else if(k==='load')$('#import').click()
- else if(k==='new'){route=[];nav.reset();closePop();render()}
+ else if(k==='new'){route=[];nav.reset();circuits.restore();closePop();render()}
  else if(k)panel(k)
 }
 const routeName=()=>route.map(r=>r.code).join(' → ')
-const routeDoc=()=>({version:2,datum:'WGS84',...nav.export(),waypoints:route.map(({lat,lon,name,code})=>({lat,lon,name,code}))})
+const routeDoc=()=>({version:3,patterns:circuits.save(),distance:planned(route).reduce((t,l)=>t+l.nm,0),datum:'WGS84',...nav.export(),waypoints:route.map(({lat,lon,name,code})=>({lat,lon,name,code}))})
 function download(){
  const a=document.createElement('a')
  a.href=URL.createObjectURL(new Blob([JSON.stringify(routeDoc(),null,2)],{type:'application/json'}));a.download='AeroAtlas-route.json';a.click()
@@ -358,7 +380,7 @@ function valid(a){return Number.isFinite(a?.lat)&&Math.abs(a.lat)<=85.0511287&&N
 function use(r){
  if(!Array.isArray(r.waypoints)||!r.waypoints.length||r.waypoints.length>50||!r.waypoints.every(valid))throw Error('Invalid route')
  route=r.waypoints.map((a,i)=>({lat:a.lat,lon:a.lon,code:String(aliases.get(a.code)||a.code||'WP'+(i+1)).slice(0,12),name:String(a.name||coords(a)).slice(0,80)}))
- nav.load(r)
+ circuits.restore(r.patterns);nav.load(r)
  custom=route.length+1;flightOn=true;panel('');closePop();plan(true);render();fit()
 }
 $('#download').onclick=download
@@ -383,7 +405,7 @@ function panel(kind){
  if(kind==='layers')b+='<div style="display:flex;gap:6px;margin:8px 0">'+['World','Alaska','Hawaii'].map(name=>'<button class="outlined" data-area="'+name+'">'+name+'</button>').join('')+'</div>'
  if(kind==='layers')b+=['terrain','imagery','sectional','cultural'].map((m,i)=>'<button data-base="'+m+'" class="item '+(mode===m?'active':'')+'">'+icon(['Mountain','Satellite','Map','Grid2x2'][i])+'<div class="body"><strong>'+['Terrain','Satellite','FAA sectional','Cultural'][i]+'</strong><small>'+['Elevation, roads and water','Blue Marble · Stored USGS and NAIP imagery',offline?'US incl. AK and HI · 29 Oct 2026':'Dallas–Fort Worth · 29 Oct 2026','Airfields · Roofs, taxiways and diagrams'][i]+'</small></div>'+(mode===m?icon('Check'):'')+'</button>').join('')+spaces.controls()+check('air','Airport markers',airOn)+check(navaids.id,navaids.label,navaids.on)+check(rnav.id,rnav.label,rnav.on)+check('international','International airports',international)+check('retired','Show closed airports',closedOn)+check('grass','Show grass strips',grassOn)+check('private','Include private fields',privateOn)+check('flight','Flight path',flightOn)+check('names','Place names',labels)+check('lines','Latitude / longitude grid',grid)+'<p class="caption">The FAA edition is fixed. Check for gaps along sheet edges. Airport symbols and route lines are independent overlays.</p>'
  if(kind==='settings')b+=menuBtn('log','Route','Aircraft & navigation log')+'<label class="row">3D relief ×<input type="number" id="exag" min="1" max="4" step=".1" value="'+exag+'"></label>'+menuBtn('files','FolderOpen','Saved routes')+menuBtn('load','Upload','Import route')+menuBtn('home','Mountain','Lake Tahoe example')+menuBtn('dfw','Map','Dallas–Fort Worth example')+'<p class="caption">Distances use great-circle calculations. Courses are true. Times use the nav log and assume steady conditions per leg. Coordinates use WGS84 latitude, longitude.</p><p class="caption">Experimental viewer only. Never use for flight navigation. Terrain may be exaggerated.</p>'
- if(kind==='files')b+=saved.map((s,i)=>'<div class="row"><button class="item" data-open="'+i+'"><div class="body"><strong>'+esc(s.title)+'</strong><small>'+total(s.waypoints).toFixed(1)+' NM</small></div></button><button class="tiny" data-delete="'+i+'" aria-label="Delete route">'+icon('Trash2',16)+'</button></div>').join('')+(!saved.length?'<p class="empty">No routes saved in this browser.</p>':'')+menuBtn('load','Upload','Import route')+menuBtn('home','Mountain','Lake Tahoe example')+menuBtn('dfw','Map','Dallas–Fort Worth example')
+ if(kind==='files')b+=saved.map((s,i)=>'<div class="row"><button class="item" data-open="'+i+'"><div class="body"><strong>'+esc(s.title)+'</strong><small>'+(Number.isFinite(s.distance)?s.distance:total(s.waypoints)).toFixed(1)+' NM</small></div></button><button class="tiny" data-delete="'+i+'" aria-label="Delete route">'+icon('Trash2',16)+'</button></div>').join('')+(!saved.length?'<p class="empty">No routes saved in this browser.</p>':'')+menuBtn('load','Upload','Import route')+menuBtn('home','Mountain','Lake Tahoe example')+menuBtn('dfw','Map','Dallas–Fort Worth example')
  if(offline&&kind==='layers')b+='<p id="capacity" class="caption">Checking local coverage…</p>'
  picker.innerHTML=b
  if(offline&&kind==='layers')getData('library.json',{cache:'no-store'}).then(r=>r.json()).then(info=>{
@@ -406,7 +428,7 @@ picker.onclick=e=>{
  if(d.action==='files')panel('files')
  if(['home','dfw'].includes(d.action)){
   const dfw=d.action==='dfw'
-  nav.reset();route=dfw?texas():tahoe();flightOn=true;render();panel('');plan(!mobile());switchMap(dfw?'sectional':'terrain',false)
+  nav.reset();circuits.restore();route=dfw?texas():tahoe();flightOn=true;render();panel('');plan(!mobile());switchMap(dfw?'sectional':'terrain',false)
   if(dfw)fit();else{mode3(false);map.easeTo({...start(),center:[-119.935,39.108]})}
  }
 }

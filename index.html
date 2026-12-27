@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="x-dns-prefetch-control" content="off"><link rel="icon" href="favicon.svg" type="image/svg+xml"><title>AeroAtlas · Flight planner</title>
-<link rel="stylesheet" href="vendor/maplibre.css"><link rel="stylesheet" href="style.css?v=vertical">
+<link rel="stylesheet" href="vendor/maplibre.css"><link rel="stylesheet" href="style.css?v=circuit">
 <script src="vendor/maplibre.js"></script><script src="vendor/icons.js"></script>
 <link rel="stylesheet" href="flight.css"><link rel="stylesheet" href="references.css"></head>
 <body>
@@ -23,8 +23,10 @@
 <section id="plan" class="sheet maincard">
  <div class="title"><h1>Flight plan</h1><button id="more" aria-label="Route options"><i data-i="Ellipsis"></i></button><button id="closePlan" aria-label="Hide flight plan"><i data-i="X"></i></button></div>
  <div id="stats"></div>
- <div id="waypoints"></div>
- <div id="altCheck" hidden><button type="button" disabled></button><small></small></div>
+ <label class="patternToggle"><input type="checkbox" id="patterns"> include traffic patterns</label>
+ <small id="patternNote" hidden></small>
+ <div id="planScroll"><div id="waypoints"></div>
+ <div id="altCheck" hidden><button type="button" disabled></button><small></small></div></div>
  <div class="base"><button id="add"><i data-i="Plus"></i>Add waypoint</button></div>
  <div class="actions"><button id="log">Nav log</button><button class="primary" id="save"><i data-i="Bookmark"></i>Save route</button><button class="outlined" id="download" aria-label="Export route as JSON"><i data-i="Download"></i></button></div>
  <div id="options" class="sheet submenu" hidden></div>
@@ -48,5 +50,5 @@
  <div id="scale"></div>
 </footer>
 <input type="file" id="import" accept=".json" hidden>
-<script type="module" src="app.js?v=vertical"></script>
+<script type="module" src="app.js?v=circuit"></script>
 </body></html>
