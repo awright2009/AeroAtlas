@@ -1,5 +1,6 @@
-import {vertical} from './vertical.js'
-import {profile,crossings,conflicts,avoid} from './profile.js?v=turns'
+import {applyPhases} from './phases.js?v=climb2'
+import {vertical} from './vertical.js?v=climb2'
+import {profile,crossings,conflicts,avoid} from './profile.js?v=toc'
 
 // A 2D canvas follows MapLibre's custom-layer camera. Altitude is MSL, so it
 // never inherits the elevation of individual terrain pixels under the route.
@@ -67,7 +68,7 @@ export function track(map,nav,spaces,sample,lookup,render,settings){
    const ground=map.project([mid.lon,mid.lat])
    ctx.strokeStyle='#673192';ctx.lineWidth=1.5;ctx.setLineDash([3,4])
    ctx.beginPath();ctx.moveTo(...pt);ctx.lineTo(ground.x,ground.y);ctx.stroke();ctx.setLineDash([])
-   const label=Math.round(leg.local?mid.ft:leg.alt).toLocaleString('en-US')+' ft MSL'
+   const label=Math.round(leg.phase||leg.local?mid.ft:leg.alt).toLocaleString('en-US')+' ft MSL'
    ctx.font='bold 12px Arial';ctx.textAlign='center';ctx.lineWidth=4;ctx.strokeStyle='white';ctx.fillStyle='#65149d'
    ctx.strokeText(label,pt[0],pt[1]-9);ctx.fillText(label,pt[0],pt[1]-9)
   }
@@ -77,6 +78,7 @@ export function track(map,nav,spaces,sample,lookup,render,settings){
  }
  async function analyze(id,lengths){
   const records=await spaces.terminal()
+  if(id===generation)nav.terminal(records)
   if(id!==generation)return
   const intervals=legs.map(l=>[l.a,l.b].every(p=>p.lat>=24&&p.lat<=50&&p.lon>=-125&&p.lon<=-66)?crossings(l,records):null)
   const terrain=[]
@@ -93,12 +95,13 @@ export function track(map,nav,spaces,sample,lookup,render,settings){
   }
   if(id!==generation)return
   const data=nav.export(),levels=legs.map(l=>l.alt)
-  const proposed=avoid(route,levels,data.legs.map(l=>l.alt!=null),intervals,terrain,lengths)
+  const proposed=avoid(route,levels,data.legs.map(l=>l.alt!=null),intervals,terrain,lengths,alts=>applyPhases(profile(route,alts,lengths),nav.result(false,alts).list))
   let changes=0,alerts=0
   for(let i=0;i<legs.length;i++){
    const item=document.querySelector('[data-screen="'+i+'"]')
    if(!item)continue
    const flags=[]
+   if(legs[i].phase?.text)flags.push(legs[i].phase.text)
    if(!intervals[i])flags.push('Outside airspace screen')
    else{
     const l=legs[i],hits=conflicts(l,intervals[i])
@@ -114,7 +117,7 @@ export function track(map,nav,spaces,sample,lookup,render,settings){
    if(!terrain[i])flags.push('Terrain unknown')
    else if(terrain[i].some(p=>p.ft>=legs[i].at(p.t).ft))flags.push('At or below sampled terrain')
    if(proposed[i]!==levels[i]){flags.push('Try '+proposed[i]+' ft');changes++}
-   if(flags.length)alerts++
+   if(flags.length>(legs[i].phase?.text?1:0)||legs[i].phase?.notes.length)alerts++
    item.textContent=flags.join(' · ')
   }
   screened={proposed,levels}
@@ -128,15 +131,17 @@ export function track(map,nav,spaces,sample,lookup,render,settings){
   render()
  }
  const mercator=p=>maplibregl.MercatorCoordinate.fromLngLat([p.lon,p.lat],p.ft*.3048)
- function update(points,lengths,patterns,sliding){
+ function update(points,lengths,patterns,sliding,results){
   const id=++generation
   route=patterns?points.map(a=>({...a,ft:null})):points.map(airport)
   const data=nav.export()
   legs=profile(route,data.legs.map(l=>l.alt??data.aircraft.alt),lengths)
+  applyPhases(legs,results)
   view.update(route,legs,lengths)
   geometry=legs.map((l,i)=>(l.pieces||[l]).flatMap((part,j)=>{
    const n=l.pieces&&j!==l.cruise?Math.min(24,Math.max(1,Math.ceil(lengths[i].parts[j].nm*12))):32
-   return Array.from({length:n+1},(_,k)=>mercator(part.at(k/n)))
+   const ts=Array.from({length:n+1},(_,k)=>k/n)
+   return ts.concat(part.breakpoints||[]).sort((a,b)=>a-b).map(t=>mercator(part.at(t)))
   }))
   map.triggerRepaint()
   panel.hidden=!legs.length;button.disabled=true;screened=null

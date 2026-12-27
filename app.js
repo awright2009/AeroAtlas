@@ -1,14 +1,14 @@
 import {obstacles} from './obstacles.js?v=coords'
 import {installGlobe} from './globe.js'
 import {patterns} from './patterns.js?v=turns'
-import {track} from './track.js?v=vertical1'
+import {track} from './track.js?v=climb2'
 import {procedures} from './procedures.js'
 import {geometry,runways} from './runways.js?v=pairs'
 import {base as dataBase,getData} from './endpoints.js'
 import {airspace} from './airspace.js?v=shelves2'
 import {references} from './references.js?v=pairs'
 import {culture,hasCulture,closedSites} from './cultural.js?v=pairs'
-import {planner} from './flight.js?v=vertical1'
+import {planner} from './flight.js?v=climb2'
 import {orthos,detailed,rasterLevel,layers,style,demSource,tile,sample,offline,origin} from './tiles.js?v=ortho1'
 const $=q=>document.querySelector(q), $$=q=>[...document.querySelectorAll(q)]
 const icon=(name,size=18)=>'<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">'+icons[name].map(([tag,attr])=>'<'+tag+' '+Object.entries(attr).map(([k,v])=>k+'="'+v+'"').join(' ')+'/>').join('')+'</svg>'
@@ -261,7 +261,7 @@ function render(sliding=false){
  }).join('')||'<div class="empty">Search for an airport or select a location on the map to start a route.</div>'
  function legText(l,i){return bearing(l.dir)+'T <b></b> '+l.nm.toFixed(1)+' NM <b></b> '+(calc.list[i].error?'Check log':minutes(calc.list[i].hours))}
  $('#planScroll').scrollTop=scroll
- airborne.update(route,paths,circuits.active(),sliding===true)
+ airborne.update(route,paths,circuits.active(),sliding===true,calc.list)
  $('#save').disabled=$('#download').disabled=!route.length
  draw()
 }
@@ -393,6 +393,10 @@ function valid(a){return Number.isFinite(a?.lat)&&Math.abs(a.lat)<=85.0511287&&N
 function use(r){
  if(!Array.isArray(r.waypoints)||!r.waypoints.length||r.waypoints.length>50||!r.waypoints.every(valid))throw Error('Invalid route')
  route=r.waypoints.map((a,i)=>({lat:a.lat,lon:a.lon,code:String(aliases.get(a.code)||a.code||'WP'+(i+1)).slice(0,12),name:String(a.name||coords(a)).slice(0,80)}))
+ for(const point of route){
+  const site=lookup.get(point.code)
+  if(site&&Math.abs(point.lat-site.lat)<.01&&Math.abs(point.lon-site.lon)<.01)point.ft=site.ft
+ }
  circuits.restore(r.patterns);nav.load(r)
  custom=route.length+1;flightOn=true;panel('');closePop();plan(true);render();fit()
 }

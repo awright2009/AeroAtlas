@@ -5,7 +5,7 @@
 <meta http-equiv="x-dns-prefetch-control" content="off"><link rel="icon" href="favicon.svg" type="image/svg+xml"><title>AeroAtlas · Flight planner</title>
 <link rel="stylesheet" href="vendor/maplibre.css"><link rel="stylesheet" href="style.css?v=dof2">
 <script src="vendor/maplibre.js"></script><script src="vendor/icons.js"></script>
-<link rel="stylesheet" href="flight.css?v=svglog"><link rel="stylesheet" href="references.css"><link rel="stylesheet" href="vertical.css"></head>
+<link rel="stylesheet" href="flight.css?v=svglog"><link rel="stylesheet" href="references.css"><link rel="stylesheet" href="vertical.css?v=toc"></head>
 <body>
 <header>
   <div class="brand"><svg width="40" height="40" viewBox="0 0 42 42"><path fill="#41d6f6" d="M2 32 19 4h6l-9 21z"/><path fill="#4e96ff" d="M8 35 25 7l15 28-18-9z"/><path fill="#fff" d="m15 28 10-17 8 16-9-5z"/><path fill="#8ee7ff" d="m15 28 10-17-1 11z"/></svg>Aero<span>Atlas</span></div>
@@ -50,7 +50,7 @@
  <div id="scale"></div>
 </footer>
 <input type="file" id="import" accept=".json" hidden>
-<script type="module" src="app.js?v=vertical1"></script>
+<script type="module" src="app.js?v=climb2"></script>
 <dialog id="vertical" aria-labelledby="verticalTitle">
  <div class="vpHead"><strong id="verticalTitle">Route profile</strong>
  <label><input type="checkbox" id="vpDetail"> Detail</label><label>Scale <select id="vpScale"><option value="1">1× true scale</option><option value="5">5× vertical</option><option value="10">10× vertical</option></select></label>
@@ -58,6 +58,9 @@
  <div class="vpTools"><select id="vpLeg" aria-label="Flight plan leg"></select>
  <label>ft MSL <input id="vpFt" type="number" min="-1500" max="35000" step="1" required></label>
  <button id="vpSet">Set altitude</button><button id="vpDefault">Use default</button></div>
+ <div class="vpTools vpStep"><label>Initial limit (ft MSL) <input id="vpInitial" type="number" step="1" min="-1500" max="35000" placeholder="None"></label>
+ <label>Resume climb (NM from fix) <input id="vpRelease" type="number" step="any" min="0" max="22000" placeholder="Auto · Bravo"></label></div>
+ <div id="vpPhases" aria-live="polite"></div>
  <div id="vpPlot"><svg id="vpChart" role="img" aria-label="Altitude in feet MSL by distance along route in nautical miles"></svg></div>
  <div class="vpKey"><b>Flight path</b><span>Terrain</span><span>Class B</span><span>Class C</span><span>Class D</span><output id="vpRead"></output></div>
  <div id="vpNote"></div>

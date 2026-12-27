@@ -60,21 +60,22 @@ export function crossings(leg,records){
 }
 export function conflicts(leg,intervals){
  return intervals.filter(({p,from,to})=>{
-  const ft=[from,to,.25,.75].filter(t=>t>=from&&t<=to).map(t=>leg.at(t).ft)
+  const ft=[from,to,.25,.75,...(leg.breakpoints||[])].filter(t=>t>=from&&t<=to).map(t=>leg.at(t).ft)
   const lo=p.base==='MSL'&&p.lo>=0?p.lo:-Infinity,hi=p.top==='MSL'&&p.hi>0?p.hi:Infinity
   return Math.max(...ft)>=lo&&Math.min(...ft)<=hi
  })
 }
 // Try higher inherited cruise levels. Never lower a leg or change a manual altitude.
-export function avoid(route,levels,manual,intervals,terrain,paths=[]){
+export function avoid(route,levels,manual,intervals,terrain,paths=[],evaluate=alts=>profile(route,alts,paths)){
  const result=[...levels]
  for(let i=0;i<levels.length;i++){
   if(paths[i]?.local||manual[i]||!intervals[i]||!terrain[i])continue
-  const legs=profile(route,result,paths)
+  const legs=evaluate(result)
   if(!conflicts(legs[i],intervals[i]).length)continue
   for(let alt=levels[i]+2000;alt<=9500;alt+=2000){
    const candidate=result.slice();candidate[i]=alt
-   const test=profile(route,candidate,paths)
+   const test=evaluate(candidate)
+   if(test[i].phase?.notes.length||test[i+1]?.phase?.notes.length)continue
    if(conflicts(test[i],intervals[i]).length)continue
    if(terrain[i].some(({t,ft})=>ft>=test[i].at(t).ft))continue
    // The following leg starts at this level. Do not create a new conflict there.

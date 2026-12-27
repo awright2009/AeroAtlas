@@ -17,3 +17,13 @@ To add a region use tools/build-ortho.py with overlapping, same-date, same-resol
 ```sh
 python tools/build-ortho.py "$AEROATLAS_DOF_ROOT" fort-worth 2024-11-09 -97.3125 32.6875 -97.1875 32.8125 m_32097*_14_060_20241109.tif
 ```
+
+## Climb and descent
+
+Select a leg, set the cruise target and optionally enter an initial limit below it. Set altitude saves both. Leave Resume climb blank to use the end of contiguous departure Class B shelves covering the target altitude on the connecting segment. Alternatively enter a distance in NM from the starting fix. A manual value remains fixed when the route changes. If there is no matching departure shelf the initial limit stays in effect. Clear the initial and resume fields to disable the step.
+
+Markers show top of climb (TOC), resumption and top of descent (TOD) in NM from the start of that leg. A dashed connector to the handle distinguishes a target from the estimated track. The solver intersects forward climb with a backward descent from the destination elevation or the selected arrival pattern entry. If those intersect early it warns that the target cannot be reached. Use a subsequent fix for a through flight. With traffic patterns on, mark intermediate stops for overflight as needed. Pattern turns retain their modeled altitude schedule.
+
+The 172S estimate integrates climb speed and rate in up to 100 ft steps and differences cumulative fuel from [Cessna 172S NAV III figure 5-7](https://999tom.com/documents/pilotdocs/C172S-POH%20%281%29.pdf#page=173) for 2,550 lb and standard temperature. The pressure altitude offset is from the leg settings. A single leg wind vector is used throughout the climb. Other types and climbs outside the table use 500 ft/min and leg groundspeed. Descent uses 500 ft/min and leg groundspeed. Cruise flow is used outside the modeled POH climb. Estimates omit aircraft-specific descent speeds and power changes. Check the current chart, weather, clearances and the actual aircraft handbook. A Class B transition does not check Class D or other restrictions.
+
+Run node tools/test-phases.mjs for the distance and performance regressions.

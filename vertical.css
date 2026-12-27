@@ -26,3 +26,7 @@
 #vpRead:before{display:none}
 #vpNote{padding:0 18px 14px;line-height:1.5}
 @media(max-width:560px){.vpHead,.vpTools,.vpKey{padding:9px;gap:6px}.vpHead strong{font-size:15px}#vertical{font-size:12px}}
+#vertical .vpStep{padding-top:0;font-size:13px}
+#vertical .vpStep input{width:124px}
+#vpPhases{margin:0 18px 12px;padding:9px 12px;background:#edf4ff;color:#153b70;border-radius:7px;font-size:13px;line-height:1.55}
+#vpPhases.vpWarn{background:#fff1d9;color:#803e0a}

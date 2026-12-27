@@ -1,3 +1,4 @@
+import {phases,descentLimits} from './phases.js?v=climb2'
 import {sheets} from './navprint.js?v=svglog'
 import {wall,instants,stamp,aloft,types,performance,calibration} from './planning.js'
 import {model} from './vendor/geomag.js'
@@ -29,7 +30,7 @@ export function calculate({dir,nm},a,p){
  return {nm,dir,flow,ias,cas,tas,gs,wca,th,mh,ch,hours,burn,error:error||(gs>.001?'':'No forward progress')}
 }
 const aircraft={name:'Example piston',ias:120,correction:0,alt:3500,flow:9,usable:40,taxi:1,reserve:45,off:''}
-const limits={ias:[1,400],correction:[-50,50],alt:[-1500,35000],pa:[-2000,36000],flow:[.1,999],usable:[0,9999],taxi:[0,999],reserve:[0,600],from:[0,360],wind:[0,300],temp:[-90,65],variation:[-180,180],deviation:[-90,90]}
+const limits={initial:[-1500,35000],release:[0,22000],ias:[1,400],correction:[-50,50],alt:[-1500,35000],pa:[-2000,36000],flow:[.1,999],usable:[0,9999],taxi:[0,999],reserve:[0,600],from:[0,360],wind:[0,300],temp:[-90,65],variation:[-180,180],deviation:[-90,90]}
 const clean=(data,base={})=>{
  const out={...base}
  for(const [k,[lo,hi]] of Object.entries(limits)){
@@ -160,24 +161,44 @@ export function planner(getRoute,legs,render,esc,append,getData){
   })
  }
  function rows(){return keys().map(k=>inputs.get(k)||{})}
+ let terminal
  const variations=variationCache()
- function result(refresh=false){
+ function result(refresh=false,preview,caps){
   const route=getRoute(),utc=clock().utc
   const day=new Date(utc??(departure.date||Date.now()))
   const data=Number.isFinite(+day)?variations(route,rows(),p.alt,day,refresh):rows()
   const active=wx&&wx.id===signature()&&Date.now()/1000-wx.run<43200&&clock().utc>=Date.now()-900000
   let t=active?clock().utc/1000:0
-  const list=legs(route).map((l,i)=>{
-   const row=data[i],f=active&&wx.profiles[i]
+  let previous
+  const paths=legs(route)
+  const list=paths.map((l,i)=>{
+   const row=Array.isArray(preview)?{...data[i],alt:preview[i]}:preview?.i===i?{...data[i],alt:preview.alt}:data[i],f=active&&wx.profiles[i]
    const v=f&&aloft(f.column,row.alt??p.alt)
    const manual=row.wind!=null||row.from!=null
    const values=v?{...(!manual?v:{temp:v.temp}),...row}:row
    let calc=calculatePath(l,values,p)
    const usable=v&&Math.abs(t+calc.hours*1800-f.valid)<=5400
    if(v&&!usable)calc=calculatePath(l,row,p)
+   if(!calc.error&&!l.local&&l.nm>0){
+    const a=usable?values:row
+    const gs=l.parts?calculate(l.parts[l.cruise],a,p).gs:calc.gs
+    const phase=phases({a:route[i],b:route[i+1],path:l,row:a,aircraft:p,previous,cap:caps?.[i],final:i===route.length-2,
+     gs,records:terminal,climbGS:(ias,pa)=>calculate(l,{...a,ias,pa,flow:1,temp:15-.0019812*pa,correction:undefined},p).gs})
+    if(phase){
+     calc.hours+=phase.extraHours
+     calc.burn+=phase.climbFuel-phase.climbNM/gs*calc.flow
+     calc.gs=l.nm/calc.hours
+     calc.phase=phase
+     previous=phase.end
+    }
+   }else previous=undefined
    t+=calc.hours*3600
    return {...calc,row,weather:usable?v:null,valid:usable?f.valid:null,manual,forecast:!!wx}
   })
+  if(!caps&&paths.length>1){
+   const constraints=descentLimits(paths,list,route.at(-1).ft)
+   if(constraints.some((ft,i)=>list[i].phase?.end>ft+.01))return result(false,preview,constraints)
+  }
   const valid=list.every(l=>!l.error)
   const hours=valid?list.reduce((t,l)=>t+l.hours,0):null
   const trip=valid?list.reduce((t,l)=>t+l.burn,0):null
@@ -273,6 +294,10 @@ export function planner(getRoute,legs,render,esc,append,getData){
    let info=tr.querySelector('small')
    if(!info){info=document.createElement('small');tr.querySelector('th').append(info)}
    info.textContent=(l.manual?'Manual wind':l.weather?'GFS':l.forecast?'No profile':'')+(l.valid?' · '+stamp(l.valid*1000):'')
+   if(l.phase){
+    info.textContent+=[l.phase.text,l.phase.source,'500 fpm descent'].filter(Boolean).map(v=>' · '+v).join('')
+    for(const note of l.phase.notes)issues.push('Leg '+(i+1)+' · '+note)
+   }
    for(const k of ['wind','from','temp'])tr.querySelector('[data-key="'+k+'"]').classList.toggle('autoWx',!!l.weather&&(k==='temp'?a.temp==null:!l.manual))
    tr.querySelectorAll('input').forEach(el=>el.placeholder=hints[el.dataset.key]??'—')
    left-=l.nm
@@ -328,16 +353,27 @@ export function planner(getRoute,legs,render,esc,append,getData){
    if(alt>levels[i]&&data[i].alt==null)inputs.set(ids[i],{...data[i],alt})
   })
  }
- function setAltitude(i,value){
+ function setAltitude(i,value,step){
   const key=keys()[i],row={...rows()[i]}
   if(key==null)return
   if(value===null)delete row.alt
   else if(Number.isFinite(value)&&value>=limits.alt[0]&&value<=limits.alt[1])row.alt=value
   else return
+  if(step||value===null){
+   delete row.initial;delete row.release
+   if(step?.initial!=null){
+    row.initial=step.initial
+    if(step.release!=null)row.release=step.release
+   }
+  }
   inputs.set(key,row)
   render()
  }
- return {result,open,raise,setAltitude,export:()=>({departure:departure.id===origin()?{...departure}:{},hadForecast:!!wx,aircraft:{...p},legs:rows().map(a=>({...a}))}),
+ return {result,open,raise,setAltitude,terminal(records){
+  if(terminal===records)return
+  terminal=records
+  if(rows().some(r=>r.initial!=null&&r.release==null)){render();if(d.open)update()}
+ },export:()=>({departure:departure.id===origin()?{...departure}:{},hadForecast:!!wx,aircraft:{...p},legs:rows().map(a=>({...a}))}),
  load(r){
   wx=null;notice=''
   if(r.hadForecast)notice='Saved departure loaded. Fetch winds again or enter them manually.'

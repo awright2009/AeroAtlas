@@ -1,4 +1,5 @@
-import {crossings,profile} from './profile.js?v=turns'
+import {applyPhases} from './phases.js?v=climb2'
+import {crossings,profile} from './profile.js?v=toc'
 
 const feetPerNM=1852/.3048
 const colors={B:'#3181ce',C:'#b23f85',D:'#16868b'}
@@ -23,6 +24,12 @@ export function vertical(nav,spaces,sample){
   select.value=selected
   input.value=fixed?Math.round(paths[selected].patternAltitude??legs[selected].at(.5).ft):legs[selected].alt
   input.disabled=el('vpSet').disabled=fixed
+  el('vpInitial').value=row.initial??''
+  el('vpRelease').value=row.release??''
+  el('vpInitial').disabled=el('vpRelease').disabled=fixed
+  const phase=legs[selected].phase
+  el('vpPhases').textContent=phase?[phase.text,phase.source,'500 fpm descent'].filter(Boolean).join(' · '):fixed?'Pattern altitude':'Check leg performance in Nav log'
+  el('vpPhases').classList.toggle('vpWarn',!!phase?.notes.length)
   el('vpDefault').disabled=fixed||row.alt==null
   el('vpRead').textContent=paths[selected].nm.toFixed(1)+' NM · '+(fixed?'Pattern controlled':row.alt==null?'Default cruise':'Leg override')
  }
@@ -137,14 +144,25 @@ export function vertical(nav,spaces,sample){
   const handles=[]
   model.forEach((l,i)=>{
    const p=paths[i],positions=p.shape?p.shape.map(q=>q.distance/p.nm):[]
-   const ts=[...positions,...Array.from({length:65},(_,j)=>j/64)].filter(Number.isFinite).sort((a,b)=>a-b)
+   const events=l.phase?.events||[]
+   const ts=[...events.map(e=>e.d/p.nm),...positions,...Array.from({length:65},(_,j)=>j/64)].filter(Number.isFinite).sort((a,b)=>a-b)
    const d=ts.map(t=>x(offset[i]+t*p.nm)+','+y(point(l,p,t).ft)).join(' ')
    svg+='<polyline data-leg="'+i+'" fill="none" stroke="#a121c5" stroke-width="3" points="'+d+'"/>'
+   if(i===selected){
+    let previous=-100
+    for(const e of events){
+     const at=x(offset[i]+e.d)
+     svg+='<path d="M'+at+' 31V'+bottom+'" stroke="#5c3789" stroke-dasharray="4 3"><title>'+e.label+' · '+e.d.toFixed(2)+' NM</title></path>'
+     if(at-previous>55){svg+=text(at,29,e.label,'middle','#672579');previous=at}
+    }
+   }
    if(l.local)return
    const mid=p.shape?p.shape[p.cruise].distance+p.parts[p.cruise].nm/2:p.nm/2
    const u=x(offset[i]+mid),v=y(l.alt)
+   const actual=l.phase?.height(mid)
+   if(actual!=null&&Math.abs(actual-l.alt)>1)svg+='<path d="M'+u+' '+v+'V'+y(actual)+'" stroke="#a121c5" stroke-dasharray="2 3"/>'
    handles.push('<circle data-knob="'+i+'" cx="'+u+'" cy="'+v+'" r="9" fill="'+(i===selected?'#a121c5':'white')+'" stroke="#a121c5" stroke-width="3"/>')
-   if(i===selected)svg+=text(u,v-16,l.alt.toLocaleString('en-US')+' ft','middle','#80159f')
+   if(i===selected)svg+=text(u,v-16,l.alt.toLocaleString('en-US')+(actual!=null&&Math.abs(actual-l.alt)>1?' ft target':' ft'),'middle','#80159f')
   })
   chart.innerHTML=svg+handles.join('')
   el('vpNote').textContent='Drag a cruise point in 100 ft steps or type an altitude. '+(width>plot.clientWidth?'Scroll along the route. ':'')+status
@@ -166,7 +184,8 @@ export function vertical(nav,spaces,sample){
   if(!drag||drag.id!==e.pointerId)return
   const alt=Math.max(-1500,Math.min(35000,Math.round((drag.start+(drag.y-e.clientY)/scale.perFt)/100)*100))
   input.value=alt
-  draw(profile(route,legs.map((l,i)=>i===selected?alt:l.alt),paths))
+  const preview=profile(route,legs.map((l,i)=>i===selected?alt:l.alt),paths)
+  draw(applyPhases(preview,nav.result(false,{i:selected,alt}).list))
  }
  chart.onpointerup=e=>{
   if(drag?.id!==e.pointerId)return
@@ -178,7 +197,13 @@ export function vertical(nav,spaces,sample){
  chart.onlostpointercapture=()=>{if(drag){drag=null;controls();draw()}}
  el('showProfile').onclick=open
  select.onchange=()=>choose(+select.value)
- el('vpSet').onclick=()=>{if(input.reportValidity())nav.setAltitude(selected,input.valueAsNumber)}
+ el('vpSet').onclick=()=>{
+  const limit=el('vpInitial'),resume=el('vpRelease')
+  if(![input,limit,resume].every(field=>field.reportValidity()))return
+  if(resume.value&&!limit.value){limit.focus();el('vpPhases').textContent='Enter an initial altitude limit first.';return}
+  if(limit.value&&limit.valueAsNumber>=input.valueAsNumber){limit.focus();el('vpPhases').textContent='Initial limit must be below cruise altitude.';return}
+  nav.setAltitude(selected,input.valueAsNumber,{initial:limit.value?limit.valueAsNumber:null,release:resume.value?resume.valueAsNumber:null})
+ }
  input.onkeydown=e=>{if(e.key==='Enter')el('vpSet').click()}
  el('vpDefault').onclick=()=>nav.setAltitude(selected,null)
  el('vpDetail').onchange=()=>choose(selected)
