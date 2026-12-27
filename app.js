@@ -31,6 +31,7 @@ const airports=db.map(([code,name,lat,lon,ft,type,iata,city,old,lid,state,use,ru
 })
 const airInfo=a=>[a.city,a.state,a.use==='PR'?'Private use':a.use==='PU'?'Public use':'',a.turf?'Grass':''].filter(Boolean).join(' · ')
 function runwayInfo(a){
+ if(a?.rnav)return '<p>'+esc(a.status)+'</p><p class="caption">FAA NASR · '+esc(a.cycle)+' · Static data</p>'
  if(a?.aid)return '<p><strong>'+esc(aidInfo(a))+'</strong></p><p>'+esc(a.status)+'</p><p class="caption">FAA NASR · '+esc(a.cycle)+' · Static data</p>'
  if(!a?.use)return ''
  return '<p>'+esc(airInfo(a))+'</p><details class="runwayList"><summary>Runways ('+a.runways.length+')</summary>'+a.runways.map(([id,len,width,surface])=>'<p class="rwy">'+esc(id)+' · '+esc(len||'?')+' × '+esc(width||'?')+' ft · '+esc(surface.replace('TURF','Turf'))+'</p>').join('')+'<p class="caption">FAA NASR · 26 Nov 2026</p></details>'
@@ -110,25 +111,36 @@ function marker(a,selected,index){
  el.onclick=e=>{e.stopPropagation();choose(a,index)}
  return new maplibregl.Marker({element:el}).setLngLat(pos(a)).addTo(map)
 }
-let aidsOn=false,aidData,aidLoad
-async function toggleAids(enabled){
- aidsOn=enabled
+const navaids={id:'navaids',label:'NavAids',on:false}
+const rnav={id:'rnav',label:'RNAV waypoints',on:false}
+function decodeWaypoints({cycle,points}){
+ const kinds={WP:'RNAV waypoint',NRS:'NRS waypoint',MW:'Military waypoint'}
+ return points.map(([code,lat,lon,kind,charts,state])=>({
+  code,lat,lon,cycle,rnav:true,aid:kinds[kind],name:[kinds[kind],state].filter(Boolean).join(' · '),
+  status:charts&&charts!=='NOT REQUIRED'?charts.split(',').join(' · '):'',
+  enroute:charts.includes('ENROUTE'),search:normalize(code),iata:'',city:''
+ }))
+}
+async function toggleStations(layer,enabled){
+ layer.on=enabled
  closePop()
  refreshMarkers()
- if(!enabled||aidData)return
+ if(!enabled||layer.data)return
  try{
-  aidLoad??=getData('data/navaids.json').then(r=>{
-   if(!r.ok)throw Error('NavAid index unavailable')
-   return r.json()
+  layer.load??=getData('data/'+layer.id+'.json').then(async r=>{
+   if(!r.ok)throw Error('Index unavailable')
+   const data=await r.json()
+   return layer===rnav?decodeWaypoints(data):data
   })
-  aidData=await aidLoad
-  if(aidsOn)refreshMarkers()
+  layer.data=await layer.load
+  if(layer.on)refreshMarkers()
  }catch{
-  aidLoad=null
-  if(!aidsOn)return
-  aidsOn=false
-  if($('#navaids'))$('#navaids').checked=false
-  toast('NavAid data unavailable in this local library.')
+  layer.load=null
+  if(!layer.on)return
+  layer.on=false
+  const input=document.getElementById(layer.id)
+  if(input)input.checked=false
+  toast(layer.label+' unavailable in this local library.')
  }
 }
 function aidInfo(a){
@@ -136,10 +148,10 @@ function aidInfo(a){
 }
 function aidMarker(a){
  const el=document.createElement('button')
- el.className='air navaid'
+ el.className=a.rnav?'air rnav':'air navaid'
  el.title=[a.code,a.name,aidInfo(a),a.status].join(' · ')
  el.setAttribute('aria-label',el.title)
- const shape=a.aid.includes('NDB')?'<circle cx="12" cy="12" r="9" stroke-dasharray="2 2"/>':
+ const shape=a.rnav?'<path d="M12 2 15 9 22 12 15 15 12 22 9 15 2 12 9 9Z"/>':a.aid.includes('NDB')?'<circle cx="12" cy="12" r="9" stroke-dasharray="2 2"/>':
   '<path d="M3 12 7.5 4h9l4.5 8-4.5 8h-9Z"/>'
  el.innerHTML='<svg viewBox="0 0 24 24" width="21" height="21" stroke="currentColor" stroke-width="2" fill="none">'+shape+'<circle cx="12" cy="12" r="2" fill="currentColor"/></svg><span>'+esc(a.code)+'</span>'
  el.onclick=e=>{e.stopPropagation();choose(a)}
@@ -149,8 +161,8 @@ function refreshMarkers(){
  navs.forEach(m=>m.remove());navs=[]
  const b=map.getBounds(),z=map.getZoom(),used=flightOn?route.map(a=>map.project(pos(a))):[]
  const c=map.getCenter()
- if(aidsOn&&aidData&&z>=4){
-  for(const a of aidData){
+ if(navaids.on&&navaids.data&&z>=4){
+  for(const a of navaids.data){
    if(!b.contains(pos(a))||flightOn&&route.some(r=>r.aid&&leg(r,a).nm<.001))continue
    const p=map.project(pos(a))
    if(used.some(q=>Math.abs(p.x-q.x)<46&&Math.abs(p.y-q.y)<43))continue
@@ -169,16 +181,29 @@ function refreshMarkers(){
    if(navs.length-aidCount>=65)break
   }
  }
- if(!airOn||z<4||(mode==='cultural'&&z>=12))return
- const candidates=airports.filter(a=>(international||!a.foreign)&&(mode!=='cultural'||hasCulture(a.code))&&b.contains(pos(a))&&(grassOn||!a.turf||a.paved)&&(privateOn||a.use!=='PR')&&(z>=7.5||a.type!=='s')&&(z>=6||a.type==='l')&&(!flightOn||!route.some(r=>r.code===a.code)))
- const rank=a=>(a.use==='PR'?3:a.type==='l'?0:a.type==='m'?1:2)
- const dist=a=>(a.lat-c.lat)**2+(a.lon-c.lng)**2
- candidates.sort((a,b)=>(z<10?rank(a)-rank(b):0)||dist(a)-dist(b))
- for(const a of candidates){
+ if(airOn&&z>=4&&!(mode==='cultural'&&z>=12))placeAirports()
+ if(!rnav.on||!rnav.data||z<4)return
+ const nearby=rnav.data.filter(a=>(z>=7||a.enroute)&&b.contains(pos(a)))
+ const distance=a=>(a.lat-c.lat)**2+(a.lon-c.lng)**2
+ nearby.sort((a,b)=>distance(a)-distance(b))
+ let placed=0
+ for(const a of nearby){
   const p=map.project(pos(a))
-  if(used.some(q=>Math.hypot(p.x-q.x,p.y-q.y)<(z<8?105:z<10?53:38)))continue
-  used.push(p);navs.push(marker(a,false))
-  if(navs.length-aidCount>=140)break
+  if(used.some(q=>Math.abs(p.x-q.x)<52&&Math.abs(p.y-q.y)<42))continue
+  used.push(p);navs.push(aidMarker(a))
+  if(++placed>=120)break
+ }
+ function placeAirports(){
+  const candidates=airports.filter(a=>(international||!a.foreign)&&(mode!=='cultural'||hasCulture(a.code))&&b.contains(pos(a))&&(grassOn||!a.turf||a.paved)&&(privateOn||a.use!=='PR')&&(z>=7.5||a.type!=='s')&&(z>=6||a.type==='l')&&(!flightOn||!route.some(r=>r.code===a.code)))
+  const rank=a=>(a.use==='PR'?3:a.type==='l'?0:a.type==='m'?1:2)
+  const dist=a=>(a.lat-c.lat)**2+(a.lon-c.lng)**2
+  candidates.sort((a,b)=>(z<10?rank(a)-rank(b):0)||dist(a)-dist(b))
+  for(const a of candidates){
+   const p=map.project(pos(a))
+   if(used.some(q=>Math.hypot(p.x-q.x,p.y-q.y)<(z<8?105:z<10?53:38)))continue
+   used.push(p);navs.push(marker(a,false))
+   if(navs.length-aidCount>=140)break
+  }
  }
 }
 function draw(){
@@ -341,7 +366,7 @@ function panel(kind){
  const title={settings:'Settings',layers:'Map layers',files:'Saved routes'}[kind]
  let b='<div class="title"><h2>'+title+'</h2><button id="exitPanel" aria-label="Close panel">'+icon('X')+'</button></div>'
  if(kind==='layers')b+='<div style="display:flex;gap:6px;margin:8px 0">'+['World','Alaska','Hawaii'].map(name=>'<button class="outlined" data-area="'+name+'">'+name+'</button>').join('')+'</div>'
- if(kind==='layers')b+=['terrain','imagery','sectional','cultural'].map((m,i)=>'<button data-base="'+m+'" class="item '+(mode===m?'active':'')+'">'+icon(['Mountain','Satellite','Map','Grid2x2'][i])+'<div class="body"><strong>'+['Terrain','Satellite','FAA sectional','Cultural'][i]+'</strong><small>'+['Elevation, roads and water','Blue Marble · Stored USGS and NAIP imagery',offline?'US incl. AK and HI · 29 Oct 2026':'Dallas–Fort Worth · 29 Oct 2026','Airfields · Roofs, taxiways and diagrams'][i]+'</small></div>'+(mode===m?icon('Check'):'')+'</button>').join('')+spaces.controls()+check('air','Airport markers',airOn)+check('navaids','NavAids',aidsOn)+check('international','International airports',international)+check('retired','Show closed airports',closedOn)+check('grass','Show grass strips',grassOn)+check('private','Include private fields',privateOn)+check('flight','Flight path',flightOn)+check('names','Place names',labels)+check('lines','Latitude / longitude grid',grid)+'<p class="caption">The FAA edition is fixed. Check for gaps along sheet edges. Airport symbols and route lines are independent overlays.</p>'
+ if(kind==='layers')b+=['terrain','imagery','sectional','cultural'].map((m,i)=>'<button data-base="'+m+'" class="item '+(mode===m?'active':'')+'">'+icon(['Mountain','Satellite','Map','Grid2x2'][i])+'<div class="body"><strong>'+['Terrain','Satellite','FAA sectional','Cultural'][i]+'</strong><small>'+['Elevation, roads and water','Blue Marble · Stored USGS and NAIP imagery',offline?'US incl. AK and HI · 29 Oct 2026':'Dallas–Fort Worth · 29 Oct 2026','Airfields · Roofs, taxiways and diagrams'][i]+'</small></div>'+(mode===m?icon('Check'):'')+'</button>').join('')+spaces.controls()+check('air','Airport markers',airOn)+check(navaids.id,navaids.label,navaids.on)+check(rnav.id,rnav.label,rnav.on)+check('international','International airports',international)+check('retired','Show closed airports',closedOn)+check('grass','Show grass strips',grassOn)+check('private','Include private fields',privateOn)+check('flight','Flight path',flightOn)+check('names','Place names',labels)+check('lines','Latitude / longitude grid',grid)+'<p class="caption">The FAA edition is fixed. Check for gaps along sheet edges. Airport symbols and route lines are independent overlays.</p>'
  if(kind==='settings')b+=menuBtn('log','Route','Aircraft & navigation log')+'<label class="row">3D relief ×<input type="number" id="exag" min="1" max="4" step=".1" value="'+exag+'"></label>'+menuBtn('files','FolderOpen','Saved routes')+menuBtn('load','Upload','Import route')+menuBtn('home','Mountain','Lake Tahoe example')+menuBtn('dfw','Map','Dallas–Fort Worth example')+'<p class="caption">Distances use great-circle calculations. Courses are true. Times use the nav log and assume steady conditions per leg. Coordinates use WGS84 latitude, longitude.</p><p class="caption">Experimental viewer only. Never use for flight navigation. Terrain may be exaggerated.</p>'
  if(kind==='files')b+=saved.map((s,i)=>'<div class="row"><button class="item" data-open="'+i+'"><div class="body"><strong>'+esc(s.title)+'</strong><small>'+total(s.waypoints).toFixed(1)+' NM</small></div></button><button class="tiny" data-delete="'+i+'" aria-label="Delete route">'+icon('Trash2',16)+'</button></div>').join('')+(!saved.length?'<p class="empty">No routes saved in this browser.</p>':'')+menuBtn('load','Upload','Import route')+menuBtn('home','Mountain','Lake Tahoe example')+menuBtn('dfw','Map','Dallas–Fort Worth example')
  if(offline&&kind==='layers')b+='<p id="capacity" class="caption">Checking local coverage…</p>'
@@ -377,7 +402,8 @@ picker.onchange=({target:t})=>{
  case 'grass':grassOn=t.checked;refreshMarkers();break
  case 'private':privateOn=t.checked;refreshMarkers();break
  case 'international':international=t.checked;closePop();refreshMarkers();break
- case 'navaids':toggleAids(t.checked);break
+ case 'navaids':toggleStations(navaids,t.checked);break
+ case 'rnav':toggleStations(rnav,t.checked);break
  case 'air':airOn=t.checked;refreshMarkers();break
  case 'flight':flightOn=t.checked;draw();break
  case 'lines':grid=t.checked;drawGrid();break
@@ -495,11 +521,12 @@ const suggestions=()=>{
  else if(!q)known=[lookup.get('KDFW'),...texas(),lookup.get('KDAL')]
  else {
   const key=normalize(q),c=map.getCenter(),near=a=>(a.lat-c.lat)**2+(a.lon-c.lng)**2
-  known=key?searchable.filter(a=>(international||!a.foreign)&&a.search.includes(key)).sort((a,b)=>score(b)-score(a)||near(a)-near(b)).slice(0,7):[]
+  const pool=rnav.on&&rnav.data&&key.length>=2?searchable.concat(rnav.data.filter(a=>a.search.startsWith(key))):searchable
+  known=key?pool.filter(a=>(international||!a.foreign)&&a.search.includes(key)).sort((a,b)=>score(b)-score(a)||near(a)-near(b)).slice(0,7):[]
  }
  function score(a){return (a.code.toLowerCase()===q?120:a.lid?.toLowerCase()===q?90:a.iata.toLowerCase()===q?50:normalize(a.name).startsWith(normalize(q))?22:0)+(a.use==='PU'?2:0)+(a.code.toLowerCase().startsWith(q)?12:0)+(a.city.toLowerCase().startsWith(q)?6:0)+(a.type==='l'?4:0)}
  matches.hidden=false
- matches.innerHTML=known.map((a,i)=>'<button class="item '+(!i?'highlight':'')+'" data-hit="'+i+'">'+icon(a.code?'Plane':'MapPin')+'<div class="body"><strong>'+esc(a.closed?'CLOSED · '+a.ident:a.code||'Coordinates')+'</strong><small>'+esc(a.name)+(a.use?' · '+esc(airInfo(a)):'')+'</small></div></button>').join('')||'<div class="empty">No match. Try KDFW or 32.885, -97.277.</div>'
+ matches.innerHTML=known.map((a,i)=>'<button class="item '+(!i?'highlight':'')+'" data-hit="'+i+'">'+icon(a.code&&!a.rnav?'Plane':'MapPin')+'<div class="body"><strong>'+esc(a.closed?'CLOSED · '+a.ident:a.code||'Coordinates')+'</strong><small>'+esc(a.name)+(a.use?' · '+esc(airInfo(a)):'')+'</small></div></button>').join('')||'<div class="empty">No match. Try KDFW or 32.885, -97.277.</div>'
 }
 function hint(){query.placeholder=mobile()?'Search':'Search airports, places or lat, lon'}
 hint();addEventListener('resize',hint)

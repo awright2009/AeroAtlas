@@ -79,3 +79,7 @@ Only clicking METAR sends a POST to the data server to request the latest statio
 Layers → NavAids shows US stations from the local FAA NASR snapshot. This layer starts off and loads viewer/data/navaids.json only on first use. Click a purple marker for station details or add it to a route. Zoom in to separate nearby stations. The published status is a snapshot and does not show live outages.
 
 Rebuild the index with `python tools/navaids.py NAV_CSV.zip LIBRARY` using the FAA 28-day NAV CSV archive.
+
+Layers → RNAV waypoints is independent of NavAids and starts off. It loads viewer/data/rnav.json on first use. The US index includes FAA waypoint (WP), military waypoint (MW) and navigation reference system (NRS) records. Zoom levels 4–6 show enroute points. Zoom in for terminal waypoints or search by identifier while enabled. Click a teal marker to see its coordinates, chart categories and route control. Airport markers take priority where labels overlap.
+
+Rebuild with python tools/rnav.py FIX_CSV.zip LIBRARY using the matching FAA NASR FIX CSV archive.

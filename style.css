@@ -60,3 +60,6 @@ footer{height:35px;color:#d6e5fb;gap:18px;padding:0 22px;font-size:11.5px;font-w
 
 .air.navaid{color:#7027a4;border-color:#7027a4;background:#fffaff;border-radius:5px}
 .air.navaid span{color:#571887}
+
+.air.rnav{color:#006a65;border:1px solid #00847e;background:#eefffc;width:17px;height:17px}
+.air.rnav span{color:#004e4a;top:17px}
