@@ -63,6 +63,8 @@ def high(z,x,y):
         with Image.open(io.BytesIO(world.overview(world_dir,parent,z,x,y)[0])) as im:rgb[bad]=np.asarray(im.convert('RGB'))[bad]
     return png(Image.fromarray(rgb)),('mixed' if bad.any() else '3DEP')
 blank=png(Image.new('RGBA',(256,256)))
+overlay=os.environ.get('AEROATLAS_DOF_ROOT')
+dof_dir=(Path(overlay)/'viewer/data/dof').resolve() if overlay else None
 class Files(SimpleHTTPRequestHandler):
     extensions_map={**SimpleHTTPRequestHandler.extensions_map,'.js':'text/javascript','.pbf':'application/x-protobuf'}
     def translate_path(self,path):
@@ -102,6 +104,14 @@ class Files(SimpleHTTPRequestHandler):
         return references.weather_post(self,urlsplit(self.path).path)
     def do_GET(self):
         path=urlsplit(self.path).path
+        if dof_dir and path.startswith('/data/dof/'):
+            name=path[len('/data/dof/'):]
+            if not re.fullmatch(r'(index|tiles/[a-f0-9]{64})[.]json',name):
+                return self.send_error(404)
+            f=(dof_dir/name).resolve()
+            if not f.is_relative_to(dof_dir) or not f.is_file():
+                return self.send_error(404)
+            return self.sendbytes(f.read_bytes(),'application/json','FAA DOF')
         point=re.fullmatch('/photo-date/(-[0-9]{7,8})/([0-9]{7})',path)
         if point:
             result=dates.photo_date(*map(int,point.groups()))

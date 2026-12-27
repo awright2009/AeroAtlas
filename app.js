@@ -1,3 +1,4 @@
+import {obstacles} from './obstacles.js'
 import {installGlobe} from './globe.js'
 import {patterns} from './patterns.js?v=turns'
 import {track} from './track.js?v=turns'
@@ -96,7 +97,9 @@ function drawGrid(){
  }
  map.getSource('graticule').setData(geo(lines))
 }
+const dof=obstacles(map,esc)
 function startLayers(){
+ dof.install()
  if(offline)installGlobe(map,dataBase,()=>mode==='imagery'||mode==='cultural')
  for(const id of ['graticule','flight','measureLine'])map.addSource(id,{type:'geojson',data:geo([])})
  for(const [id,source,color,width,dash] of [['grid','graticule','#264662',1,[4,5]],['outline','flight','#fff',7],['course','flight','#9927df',4],['measure-line','measureLine','#182442',3,[3,2]]])
@@ -413,7 +416,7 @@ function panel(kind){
  const title={settings:'Settings',layers:'Map layers',files:'Saved routes'}[kind]
  let b='<div class="title"><h2>'+title+'</h2><button id="exitPanel" aria-label="Close panel">'+icon('X')+'</button></div>'
  if(kind==='layers')b+='<div style="display:flex;gap:6px;margin:8px 0">'+['World','Alaska','Hawaii'].map(name=>'<button class="outlined" data-area="'+name+'">'+name+'</button>').join('')+'</div>'
- if(kind==='layers')b+=['terrain','imagery','sectional','cultural'].map((m,i)=>'<button data-base="'+m+'" class="item '+(mode===m?'active':'')+'">'+icon(['Mountain','Satellite','Map','Grid2x2'][i])+'<div class="body"><strong>'+['Terrain','Satellite','FAA sectional','Cultural'][i]+'</strong><small>'+['Elevation, roads and water','Blue Marble · Stored USGS and NAIP imagery',offline?'US incl. AK and HI · 29 Oct 2026':'Dallas–Fort Worth · 29 Oct 2026','Airfields · Roofs, taxiways and diagrams'][i]+'</small></div>'+(mode===m?icon('Check'):'')+'</button>').join('')+spaces.controls()+check('air','Airport markers',airOn)+check(navaids.id,navaids.label,navaids.on)+check(rnav.id,rnav.label,rnav.on)+check('international','International airports',international)+check('retired','Show closed airports',closedOn)+check('grass','Show grass strips',grassOn)+check('private','Include private fields',privateOn)+check('flight','Flight path',flightOn)+check('names','Place names',labels)+check('lines','Latitude / longitude grid',grid)+'<p class="caption">The FAA edition is fixed. Check for gaps along sheet edges. Airport symbols and route lines are independent overlays.</p>'
+ if(kind==='layers')b+=['terrain','imagery','sectional','cultural'].map((m,i)=>'<button data-base="'+m+'" class="item '+(mode===m?'active':'')+'">'+icon(['Mountain','Satellite','Map','Grid2x2'][i])+'<div class="body"><strong>'+['Terrain','Satellite','FAA sectional','Cultural'][i]+'</strong><small>'+['Elevation, roads and water','Blue Marble · Stored USGS and NAIP imagery',offline?'US incl. AK and HI · 29 Oct 2026':'Dallas–Fort Worth · 29 Oct 2026','Airfields · Roofs, taxiways and diagrams'][i]+'</small></div>'+(mode===m?icon('Check'):'')+'</button>').join('')+spaces.controls()+check('air','Airport markers',airOn)+check(navaids.id,navaids.label,navaids.on)+check(rnav.id,rnav.label,rnav.on)+check('obstacles','FAA obstacles',dof.on)+'<p class="caption" id="dofNote">'+esc(dof.description())+'</p>'+check('international','International airports',international)+check('retired','Show closed airports',closedOn)+check('grass','Show grass strips',grassOn)+check('private','Include private fields',privateOn)+check('flight','Flight path',flightOn)+check('names','Place names',labels)+check('lines','Latitude / longitude grid',grid)+'<p class="caption">The FAA edition is fixed. Check for gaps along sheet edges. Airport symbols and route lines are independent overlays.</p>'
  if(kind==='settings')b+=menuBtn('log','Route','Aircraft & navigation log')+'<label class="row">3D relief ×<input type="number" id="exag" min="1" max="4" step=".1" value="'+exag+'"></label>'+menuBtn('files','FolderOpen','Saved routes')+menuBtn('load','Upload','Import route')+menuBtn('home','Mountain','Lake Tahoe example')+menuBtn('dfw','Map','Dallas–Fort Worth example')+'<p class="caption">Distances use great-circle calculations. Courses are true. Times use the nav log and assume steady conditions per leg. Coordinates use WGS84 latitude, longitude.</p><p class="caption">Experimental viewer only. Never use for flight navigation. Terrain may be exaggerated.</p>'
  if(kind==='files')b+=saved.map((s,i)=>'<div class="row"><button class="item" data-open="'+i+'"><div class="body"><strong>'+esc(s.title)+'</strong><small>'+(Number.isFinite(s.distance)?s.distance:total(s.waypoints)).toFixed(1)+' NM</small></div></button><button class="tiny" data-delete="'+i+'" aria-label="Delete route">'+icon('Trash2',16)+'</button></div>').join('')+(!saved.length?'<p class="empty">No routes saved in this browser.</p>':'')+menuBtn('load','Upload','Import route')+menuBtn('home','Mountain','Lake Tahoe example')+menuBtn('dfw','Map','Dallas–Fort Worth example')
  if(offline&&kind==='layers')b+='<p id="capacity" class="caption">Checking local coverage…</p>'
@@ -450,6 +453,7 @@ picker.onchange=({target:t})=>{
  case 'private':privateOn=t.checked;refreshMarkers();break
  case 'international':international=t.checked;closePop();refreshMarkers();break
  case 'navaids':toggleStations(navaids,t.checked);break
+ case 'obstacles':closePop();dof.toggle(t.checked);break
  case 'rnav':toggleStations(rnav,t.checked);break
  case 'air':airOn=t.checked;refreshMarkers();break
  case 'flight':flightOn=t.checked;draw();break
@@ -622,6 +626,7 @@ document.onfullscreenchange=()=>$('#expand').innerHTML=icon(document.fullscreenE
 $('#locate').onclick=()=>navigator.geolocation?navigator.geolocation.getCurrentPosition(({coords:c})=>go({lat:c.latitude,lon:c.longitude,name:'My location'}),()=>toast('Location unavailable. Enter latitude, longitude in search.'),{timeout:9000}):toast('Location needs HTTPS or localhost.')
 $('#quick').onclick=e=>{let m=e.target.closest('button')?.dataset.map;if(m)switchMap(m)}
 map.on('click',e=>{if(popup?.isOpen()){closePop();return}
+ if(!tool){const obstacle=dof.pick(e.point);if(obstacle){popup=obstacle;return}}
  if(mode==='cultural'&&!tool&&map.getLayer('boundaryT')){
   const f=map.queryRenderedFeatures(e.point,{layers:['airHit','roofFill','blocksT','pathsT','runwayFill','runwayNumbers','nodesT','historicPath','historicTaxi','historicFill']})[0]
   const site=lookup.get(f?.properties.airport)
