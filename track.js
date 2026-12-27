@@ -1,4 +1,4 @@
-import {profile,crossings,conflicts,avoid} from './profile.js?v=circuit'
+import {profile,crossings,conflicts,avoid} from './profile.js?v=turns'
 
 // A 2D canvas follows MapLibre's custom-layer camera. Altitude is MSL, so it
 // never inherits the elevation of individual terrain pixels under the route.
@@ -65,7 +65,7 @@ export function track(map,nav,spaces,sample,lookup,render,settings){
    const ground=map.project([mid.lon,mid.lat])
    ctx.strokeStyle='#673192';ctx.lineWidth=1.5;ctx.setLineDash([3,4])
    ctx.beginPath();ctx.moveTo(...pt);ctx.lineTo(ground.x,ground.y);ctx.stroke();ctx.setLineDash([])
-   const label=leg.alt.toLocaleString('en-US')+' ft MSL'
+   const label=Math.round(leg.local?mid.ft:leg.alt).toLocaleString('en-US')+' ft MSL'
    ctx.font='bold 12px Arial';ctx.textAlign='center';ctx.lineWidth=4;ctx.strokeStyle='white';ctx.fillStyle='#65149d'
    ctx.strokeText(label,pt[0],pt[1]-9);ctx.fillText(label,pt[0],pt[1]-9)
   }
@@ -100,8 +100,9 @@ export function track(map,nav,spaces,sample,lookup,render,settings){
    if(!intervals[i])flags.push('Outside airspace screen')
    else{
     const l=legs[i],hits=conflicts(l,intervals[i])
+    const nearby=records.filter(r=>r.w<=Math.max(l.a.lon,l.b.lon)+1&&r.e>=Math.min(l.a.lon,l.b.lon)-1&&r.s<=Math.max(l.a.lat,l.b.lat)+1&&r.n>=Math.min(l.a.lat,l.b.lat)-1)
     for(const [j,piece] of (l.pieces||[]).entries()){
-     if(j!==l.cruise)hits.push(...conflicts(piece,crossings(piece,records)))
+     if(j!==l.cruise)hits.push(...conflicts(piece,crossings(piece,nearby)))
     }
     if(hits.length){
      flags.push('Intersects class '+[...new Set(hits.map(h=>h.p.kind))].join('/'))
@@ -130,8 +131,8 @@ export function track(map,nav,spaces,sample,lookup,render,settings){
   route=patterns?points.map(a=>({...a,ft:null})):points.map(airport)
   const data=nav.export()
   legs=profile(route,data.legs.map(l=>l.alt??data.aircraft.alt),lengths)
-  geometry=legs.map(l=>(l.pieces||[l]).flatMap((part,j)=>{
-   const n=l.pieces&&j!==l.cruise?1:32
+  geometry=legs.map((l,i)=>(l.pieces||[l]).flatMap((part,j)=>{
+   const n=l.pieces&&j!==l.cruise?Math.min(24,Math.max(1,Math.ceil(lengths[i].parts[j].nm*12))):32
    return Array.from({length:n+1},(_,k)=>mercator(part.at(k/n)))
   }))
   map.triggerRepaint()

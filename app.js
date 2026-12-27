@@ -1,5 +1,5 @@
-import {patterns} from './patterns.js'
-import {track} from './track.js?v=shelves2'
+import {patterns} from './patterns.js?v=turns'
+import {track} from './track.js?v=turns'
 import {procedures} from './procedures.js'
 import {geometry,runways} from './runways.js?v=pairs'
 import {base as dataBase,getData} from './endpoints.js'
@@ -220,15 +220,22 @@ function draw(){
  map.setPaintProperty('course','line-opacity',elevated?.23:1)
  map.setPaintProperty('outline','line-opacity',elevated?.32:1)
  if(flightOn){
-  route.forEach((a,i)=>markers.push(marker(a,true,i)))
-  paths.forEach((l,i)=>{
-   const [a,b]=l.shape?l.shape.slice(l.cruise,l.cruise+2):route.slice(i,i+2)
-   const A=map.project(pos(a)),B=map.project(pos(b))
-   if(Math.hypot(A.x-B.x,A.y-B.y)<105)return
-   const el=document.createElement('div');el.style.pointerEvents='none'
-   el.innerHTML='<svg viewBox="0 0 20 22" width="19" height="21"><path fill="#9927df" stroke="white" stroke-width="1.5" d="M10 1 19 20 10 16 1 20Z"/></svg>'
-   if(is3d)return; const mid=map.unproject([A.x*.38+B.x*.62,A.y*.38+B.y*.62])
-   markers.push(new maplibregl.Marker({element:el,rotation:Math.atan2(B.x-A.x,A.y-B.y)/rad}).setLngLat(mid).addTo(map))
+  const pins=new Map()
+  route.forEach((a,i)=>pins.set(a.lat+'/'+a.lon,i))
+  for(const i of pins.values())markers.push(marker(route[i],true,i))
+  if(!is3d)paths.forEach((l,i)=>{
+   const points=l.shape||route.slice(i,i+2)
+   // Place direction arrows on long straight runs, including downwind and
+   // final at airfield scale. Do not infer course from an airport-to-airport chord.
+   for(let j=1;j<points.length;j++){
+    const A=map.project(pos(points[j-1])),B=map.project(pos(points[j]))
+    if(Math.hypot(A.x-B.x,A.y-B.y)<105)continue
+    const x=A.x*.38+B.x*.62,y=A.y*.38+B.y*.62
+    if(x<0||y<0||x>innerWidth||y>innerHeight)continue
+    const el=document.createElement('div');el.style.pointerEvents='none'
+    el.innerHTML='<svg viewBox="0 0 20 22" width="19" height="21"><path fill="#9927df" stroke="white" stroke-width="1.5" d="M10 1 19 20 10 16 1 20Z"/></svg>'
+    markers.push(new maplibregl.Marker({element:el,rotation:Math.atan2(B.x-A.x,A.y-B.y)/rad}).setLngLat(map.unproject([x,y])).addTo(map))
+   }
   })
  }
  refreshMarkers()
@@ -240,12 +247,12 @@ function render(sliding=false){
  $('#plan').classList.toggle('withPatterns',circuits.active())
  const delta=nm-total(route)
  $('#patternNote').hidden=!circuits.active()
- $('#patternNote').textContent=(delta>=0?'+':'')+delta.toFixed(1)+' NM vs direct · schematic only. Verify runway, traffic and ATC instructions.'
+ $('#patternNote').textContent=(delta>=0?'+':'')+delta.toFixed(1)+' NM vs direct · Tangent turns · verify runway, traffic and ATC instructions.'
  if(sliding===true){
   box.querySelectorAll('.leg').forEach((el,i)=>el.innerHTML=legText(paths[i],i))
  }else box.innerHTML=route.map((a,i)=>{
   const l=i&&paths[i-1]
-  return (i?'<div class="leg">'+legText(l,i-1)+'</div><button class="legAlt" data-alt="'+(i-1)+'">'+(settings.legs[i-1].alt??settings.aircraft.alt)+' ft MSL · '+(settings.legs[i-1].alt==null?'Default':'Leg')+'</button><div class="legCheck" data-screen="'+(i-1)+'"></div>':'')+'<div class="stop '+(!i?'first':i===route.length-1?'last':'')+'"><span class="dot"></span><button class="body" data-fly="'+i+'"><strong>'+esc(a.code)+'</strong><small>'+esc(a.name)+'</small></button><button class="tiny" data-remove="'+i+'" aria-label="Remove '+esc(a.code)+'">'+icon('X',16)+'</button></div>'+circuits.controls(a,i,route.length)
+  return (i?'<div class="leg">'+legText(l,i-1)+'</div><button class="legAlt" data-alt="'+(i-1)+'">'+(l.patternAltitude!=null?l.patternAltitude+' ft MSL · Circuit':(settings.legs[i-1].alt??settings.aircraft.alt)+' ft MSL · '+(settings.legs[i-1].alt==null?'Default':'Leg'))+'</button><div class="legCheck" data-screen="'+(i-1)+'"></div>':'')+'<div class="stop '+(!i?'first':i===route.length-1?'last':'')+'"><span class="dot"></span><button class="body" data-fly="'+i+'"><strong>'+esc(a.code)+'</strong><small>'+esc(a.name)+'</small></button><button class="tiny" data-remove="'+i+'" aria-label="Remove '+esc(a.code)+'">'+icon('X',16)+'</button></div>'+circuits.controls(a,i,route.length)
  }).join('')||'<div class="empty">Search for an airport or select a location on the map to start a route.</div>'
  function legText(l,i){return bearing(l.dir)+'T <b></b> '+l.nm.toFixed(1)+' NM <b></b> '+(calc.list[i].error?'Check log':minutes(calc.list[i].hours))}
  $('#planScroll').scrollTop=scroll
@@ -260,7 +267,7 @@ $('#waypoints').onclick=e=>{
  if('zoom' in btn.dataset){
   const i=+btn.dataset.zoom,paths=planned(route),bounds=new maplibregl.LngLatBounds()
   const incoming=paths[i-1],outgoing=paths[i]
-  const points=[route[i],...incoming?.shape?.slice(incoming.cruise+1)||[],...outgoing?.shape?.slice(0,outgoing.cruise+1)||[]]
+  const points=[route[i],...(incoming?.local?incoming.shape:incoming?.shape?.slice(incoming.cruise+1)||[]),...(outgoing?.local?outgoing.shape:outgoing?.shape?.slice(0,outgoing.cruise+1)||[])]
   for(const p of points)bounds.extend(pos(p))
   if(mobile())plan(false)
   map.fitBounds(bounds,{padding:{left:mobile()?40:Math.min(385,innerWidth*.48),right:Math.min(95,innerWidth*.2),top:Math.min(75,innerHeight*.15),bottom:Math.min(125,innerHeight*.2)},maxZoom:14,duration:500,pitch:is3d?+$('#angle').value:0})

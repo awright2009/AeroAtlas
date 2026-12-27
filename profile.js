@@ -1,6 +1,7 @@
 // Geometry shared by the map and the vertical conflict preview.
 // Interpolate along the displayed Mercator line, including short dateline crossings.
 const rad=Math.PI/180
+const smooth=t=>t>=1?1:t*t*(3-2*t)
 const north=lat=>Math.asinh(Math.tan(lat*rad))/rad
 export function profile(route,levels,paths=[]){
  return levels.map((alt,i)=>{
@@ -8,19 +9,20 @@ export function profile(route,levels,paths=[]){
   if(path?.shape){
    const pieces=path.shape.slice(1).map((q,j)=>{
     const p=path.shape[j]
-    const part=profile([{...p,ft:p.ft??levels[i-1]??alt},q],[alt])[0]
-    if(j===path.cruise)return part
-    const project=part.at
-    part.at=t=>({...project(t),ft:p.ft+t*(q.ft-p.ft)})
+    const part=profile([p,q],[alt])[0]
+    const point=part.at
+    const previous=levels[i-1]??alt
+    part.at=t=>({...point(t),ft:path.sample(p.distance+t*(q.distance-p.distance),alt,previous).ft})
     return part
    })
-   return {...pieces[path.cruise],pieces,cruise:path.cruise}
+   return {...pieces[path.cruise],pieces,cruise:path.cruise,local:path.local,
+    sample:distance=>path.sample(distance,alt,levels[i-1]??alt)}
   }
   const a=route[i],b=route[i+1],dx=((b.lon-a.lon+540)%360)-180
   const y=north(a.lat),dy=north(b.lat)-y
   const start=i?levels[i-1]:a.ft??alt,end=i===levels.length-1?b.ft??alt:alt
   const at=t=>({lon:((a.lon+dx*t+540)%360)-180,lat:Math.atan(Math.sinh((y+dy*t)*rad))/rad,
-   ft:t<.25?start+(alt-start)*t*4:t>.75?end+(alt-end)*(1-t)*4:alt})
+   ft:t<.5?start+(alt-start)*smooth(t*4):end+(alt-end)*smooth((1-t)*4)})
   return {a,b,alt,at,dx,y,dy}
  })
 }
@@ -67,7 +69,7 @@ export function conflicts(leg,intervals){
 export function avoid(route,levels,manual,intervals,terrain,paths=[]){
  const result=[...levels]
  for(let i=0;i<levels.length;i++){
-  if(manual[i]||!intervals[i]||!terrain[i])continue
+  if(paths[i]?.local||manual[i]||!intervals[i]||!terrain[i])continue
   const legs=profile(route,result,paths)
   if(!conflicts(legs[i],intervals[i]).length)continue
   for(let alt=levels[i]+2000;alt<=9500;alt+=2000){
