@@ -1,3 +1,4 @@
+import {procedures} from './procedures.js'
 import {geometry,runways} from './runways.js?v=pairs'
 import {base as dataBase,getData} from './endpoints.js'
 import {airspace} from './airspace.js'
@@ -75,7 +76,7 @@ map.on('cultureupdate',()=>{if(mode==='cultural')refreshMarkers()})
 map.touchZoomRotate.disableRotation()
 map.on('error',e=>{console.warn(e.error?.message);if(e.sourceId==='imagery'&&mode==='imagery')toast('Imagery unavailable here. Try Terrain.')})
 if(offline){document.title='AeroAtlas · Offline world';$('#quick').insertAdjacentHTML('afterbegin','<button id="usa">Lower 48</button>');$('#usa').onclick=()=>{plan(false);mode3(false);map.stop();map.setPitch(0);map.setPadding({left:0,top:0,bottom:0,right:0});map.fitBounds([[-125,24],[-66,50]],{padding:{top:38,bottom:122,left:38,right:86},bearing:0,pitch:0,duration:750})}}
-function plan(open){$('#plan').hidden=!open;$('#planToggle').classList.toggle('on',open);$('#options').hidden=true;if(open&&mobile())panel('')}
+function plan(open){if(open)plates.clear();$('#plan').hidden=!open;$('#planToggle').classList.toggle('on',open);$('#options').hidden=true;if(open&&mobile())panel('')}
 plan(false)
 const geo=features=>({type:'FeatureCollection',features})
 const line=(coordinates)=>({type:'Feature',geometry:{type:'LineString',coordinates},properties:{}})
@@ -276,12 +277,13 @@ function details(a,i){
  const entry=!a.aid&&lookup.get(a.code)
  if(entry&&leg(a,entry).nm<.5)a={...entry,...a}
  const buttons='<div class="actions">'+(a.closed?'':i==null?'<button class="primary" id="put">'+icon('Plus',16)+'Add to route</button>':'<button class="outlined" id="up" aria-label="Move up" '+(i===0?'disabled':'')+'>'+icon('ArrowUp',16)+'</button><button class="outlined" id="down" aria-label="Move down" '+(i===route.length-1?'disabled':'')+'>'+icon('ArrowDown',16)+'</button><button class="outlined" id="remove">Remove</button>')+'<button class="tiny" id="copy" title="Copy coordinates">'+icon('Crosshair',16)+'</button></div>'
- popup=new maplibregl.Popup({offset:15,maxWidth:'310px',focusAfterOpen:false,closeOnClick:false}).setLngLat(pos(a)).setHTML('<h2>'+esc(a.closed?'CLOSED · '+a.ident:a.code||'Map point')+'</h2><p>'+esc(a.name===coords(a)?'':a.name||'')+'</p><p>'+coords(a)+'</p><p class="caption">XYZ &nbsp;'+xyz(a)+'</p>'+(a.ft!=null?'<p>Elevation '+a.ft.toLocaleString()+' ft</p>':'')+(a.closed?'<p>Historical reference only · OurAirports</p>'+(a.history?'<p><a href="'+esc(a.history)+'" target="_blank" rel="noopener">Historical charts and photos ↗</a></p>':''):'')+(entry&&!a.closed&&leg(a,entry).nm<.5?'<div class="refLinks">Checking airport references…</div>':'')+spaces.details(a)+runwayInfo(a)+(!a.aid&&hasCulture(a.code)?'<button class="outlined" id="exploreAir">Explore airfield</button>':'')+buttons).addTo(map)
+ popup=new maplibregl.Popup({offset:15,maxWidth:'310px',focusAfterOpen:false,closeOnClick:false}).setLngLat(pos(a)).setHTML('<h2>'+esc(a.closed?'CLOSED · '+a.ident:a.code||'Map point')+'</h2><p>'+esc(a.name===coords(a)?'':a.name||'')+'</p><p>'+coords(a)+'</p><p class="caption">XYZ &nbsp;'+xyz(a)+'</p>'+(a.ft!=null?'<p>Elevation '+a.ft.toLocaleString()+' ft</p>':'')+(a.closed?'<p>Historical reference only · OurAirports</p>'+(a.history?'<p><a href="'+esc(a.history)+'" target="_blank" rel="noopener">Historical charts and photos ↗</a></p>':''):'')+(entry&&!a.closed&&leg(a,entry).nm<.5?'<div class="refLinks">Checking airport references…</div><div class="refLinks procLinks"></div>':'')+spaces.details(a)+runwayInfo(a)+(!a.aid&&hasCulture(a.code)?'<button class="outlined" id="exploreAir">Explore airfield</button>':'')+buttons).addTo(map)
  const links=popup.getElement().querySelector('.refLinks')
  if(links){
   const active=popup
   const resize=()=>{if(active.isOpen())active.setLngLat(active.getLngLat())}
   references(links,a.code).then(resize)
+  plates.menu(active.getElement().querySelector('.procLinks'),a.code).then(resize)
   active.getElement().querySelector('.runwayList')?.addEventListener('toggle',resize)
  }
  if($('#exploreAir'))$('#exploreAir').onclick=()=>{
@@ -357,10 +359,12 @@ $('#save').onclick=()=>{
 }
 const check=(id,label,on)=>'<label class="row">'+label+'<input type="checkbox" id="'+id+'" '+(on?'checked':'')+'></label>'
 const spaces=airspace(map,check,esc,toast)
+const plates=procedures(map,esc,closePop,()=>{panel('');plan(false)},toast)
 const picker=$('#panel')
 function panel(kind){
  panelName=kind;picker.hidden=!kind;$('#maps').classList.toggle('on',kind==='layers');$('#settings').classList.toggle('on',kind==='settings')
  if(!kind)return
+ plates.clear()
  if(mobile())plan(false)
  closePop()
  const title={settings:'Settings',layers:'Map layers',files:'Saved routes'}[kind]
