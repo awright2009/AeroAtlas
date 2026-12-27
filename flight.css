@@ -50,3 +50,20 @@
 
 .air.turf{border-color:#c7ffcf;background:#125541;color:#ecfff2}.air.restricted{border-style:dashed}
 #exploreAir{margin:6px 0;padding:6px 10px}.rwy{font-size:12px;line-height:1.45}
+
+#logbook .schedule,#logbook .fleet{display:flex;gap:12px;align-items:end;flex-wrap:wrap;font-size:12px;color:#475973}
+#logbook .schedule{margin-top:16px}
+#logbook .fleet{align-items:center;padding:12px 0;border-top:1px solid #d9e5f3}
+#logbook .fleet span{flex:1 1 320px;line-height:1.5}
+#logbook select,#logbook .schedule button,#logbook .fleet button{height:34px;border:1px solid #c6d9ef;border-radius:6px;padding:0 10px;color:#164583;font-weight:600;background:#eff6ff}
+#logbook .schedule select{display:block;margin-top:6px;max-width:230px}
+#logbook .schedule #winds{background:#155ccb;color:white}
+#logbook .schedule button:disabled{opacity:.5}
+#utc{padding:9px 0;color:#163967}
+#logbook .fleet+.ac{margin:0 0 10px}
+.manualSource{font-size:12px;color:#475973}
+#logbook tbody small{display:block;color:#06685d;margin-top:4px}
+#logbook .autoWx{background:#e0f6ef;border-color:#9ad9c7}
+#logbook .autoWx::placeholder{color:#005846;font-weight:600}
+@media(max-width:850px){.lognav{flex-wrap:wrap}}
+@media print{#logbook .schedule button,#logbook .fleet button{display:none}}

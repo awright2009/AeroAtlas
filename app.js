@@ -6,7 +6,7 @@ import {base as dataBase,getData} from './endpoints.js'
 import {airspace} from './airspace.js?v=shelves2'
 import {references} from './references.js?v=pairs'
 import {culture,hasCulture,closedSites} from './cultural.js?v=pairs'
-import {planner} from './flight.js?v=shelves2'
+import {planner} from './flight.js?v=navwx'
 import {detailed,rasterLevel,layers,style,demSource,tile,sample,offline,origin} from './tiles.js?v=world2'
 const $=q=>document.querySelector(q), $$=q=>[...document.querySelectorAll(q)]
 const icon=(name,size=18)=>'<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">'+icons[name].map(([tag,attr])=>'<'+tag+' '+Object.entries(attr).map(([k,v])=>k+'="'+v+'"').join(' ')+'/>').join('')+'</svg>'
@@ -67,7 +67,7 @@ const lengths=arr=>arr.slice(1).map((b,i)=>leg(arr[i],b))
 const total=arr=>lengths(arr).reduce((d,v)=>v.nm+d,0)
 const circuits=patterns(()=>route,lookup,leg,render,()=>getData('data/patterns.json').then(r=>r.json()),esc)
 const planned=circuits.paths
-const nav=planner(()=>route,planned,render,esc,append)
+const nav=planner(()=>route,planned,render,esc,append,getData)
 const minutes=h=>{if(!Number.isFinite(h))return '—';let t=Math.round(h*60);return (t>=60?Math.floor(t/60)+'h ':'')+(t%60)+' min'}
 const bearing=n=>String(Math.round(n)%360).padStart(3,'0')+'°'
 const initialZoom=()=>Math.min(10.22,Math.max(7.5,Math.log2(Math.min((innerHeight-105)*.65*360*.775/.425,(innerWidth-(mobile()?70:420))*.78*360/.5)/512)))

@@ -85,6 +85,9 @@ import urllib.error
 weather={}
 next_weather=0
 def weather_post(handler,path):
+    if path=='/weather/winds':
+        import winds
+        return handler.sendbytes(json.dumps(winds.post(handler)).encode(),'application/json','NOAA GFS')
     match=re.fullmatch(r"/airport/([A-Z0-9-]{2,12})/metar",path)
     if not match or match[1] not in catalog:
         return handler.send_error(404)

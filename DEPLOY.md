@@ -32,16 +32,16 @@ For Apache 2.4, enable mod_proxy, mod_proxy_http and mod_headers. Put this fragm
 
 ```apache
 ProxyRequests Off
-ProxyPassMatch "^/atlas-data/((?:data|xyz|aerial|photo-date|airport)/.*|library[.]json)$" "http://127.0.0.1:8766/$1"
+ProxyPassMatch "^/atlas-data/((?:data|xyz|aerial|photo-date|airport)/.*|weather/winds|library[.]json)$" "http://127.0.0.1:8766/$1"
 ProxyPassReverse "/atlas-data/" "http://127.0.0.1:8766/"
 <Location "/atlas-data/">
     Header always set Access-Control-Allow-Origin "WEB_ORIGIN"
     Header always set Access-Control-Expose-Headers "X-Atlas-Source"
-    LimitRequestBody 1024
+    LimitRequestBody 8192
 </Location>
 ```
 
-See the [Apache reverse proxy](https://httpd.apache.org/docs/2.4/mod/mod_proxy.html) and [header directives](https://httpd.apache.org/docs/2.4/mod/mod_headers.html). Apply access controls and request limits at the proxy for your intended audience. CORS does not prevent direct requests. Permit the viewer to embed the PDF paths. Preserve compressed GeoJSON as raw .gz files without a Content-Encoding header. The viewer decompresses them. Allow GET for maps and documents and POST for explicit METAR requests.
+See the [Apache reverse proxy](https://httpd.apache.org/docs/2.4/mod/mod_proxy.html) and [header directives](https://httpd.apache.org/docs/2.4/mod/mod_headers.html). Apply access controls and request limits at the proxy for your intended audience. CORS does not prevent direct requests. Permit the viewer to embed the PDF paths. Preserve compressed GeoJSON as raw .gz files without a Content-Encoding header. The viewer decompresses them. Allow GET for maps and documents and POST for explicit METAR and wind requests. Forward OPTIONS for the wind JSON preflight.
 
 ## Static Apache website
 
@@ -53,6 +53,6 @@ Verify library.json and data/tiles.json under the configured base. Open the webs
 
 ## Requests and freshness
 
-METAR is the only live upstream request. A click issues a POST. The data server limits lookups to one per ten seconds and one per station per minute, with longer provider backoff. No reports are saved or replayed. Set AEROATLAS_LIVE_METAR=0 for fully offline operation.
+METAR and winds aloft are the two live upstream requests. A click issues a POST. The data server limits lookups to one per ten seconds and one per station per minute, with longer provider backoff. No reports are saved or replayed. Winds use a separate regional cache and at least ten seconds between uncached NOAA GFS fetches. Set both AEROATLAS_LIVE_METAR=0 and AEROATLAS_LIVE_WINDS=0 for fully offline operation. Include viewer/data/airport-zones.json in the data library and update tools/references.py, tools/winds.py and tools/offline.py on the data host. Restart that service after updating it. The static ZIP only contains the web client.
 
 Satellite and Cultural read only installed tiles and photo dates. Exclude unfinished .part files when copying the library. Airspace is a local snapshot, excludes special use and temporary restrictions, and has no live activation information. For visualization only.

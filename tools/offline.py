@@ -90,6 +90,14 @@ class Files(SimpleHTTPRequestHandler):
         self.send_header('X-Atlas-Source',source)
         self.end_headers()
         self.wfile.write(b)
+    def do_OPTIONS(self):
+        if urlsplit(self.path).path!='/weather/winds':
+            return self.send_error(404)
+        # The deployment proxy supplies the allowed front-end origin.
+        self.send_response(204)
+        self.send_header('Access-Control-Allow-Methods','POST')
+        self.send_header('Access-Control-Allow-Headers','Content-Type')
+        self.end_headers()
     def do_POST(self):
         return references.weather_post(self,urlsplit(self.path).path)
     def do_GET(self):
