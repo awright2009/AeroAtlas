@@ -83,3 +83,15 @@ Rebuild the index with `python tools/navaids.py NAV_CSV.zip LIBRARY` using the F
 Layers → RNAV waypoints is independent of NavAids and starts off. It loads viewer/data/rnav.json on first use. The US index includes FAA waypoint (WP), military waypoint (MW) and navigation reference system (NRS) records. Zoom levels 4–6 show enroute points. Zoom in for terminal waypoints or search by identifier while enabled. Click a teal marker to see its coordinates, chart categories and route control. Airport markers take priority where labels overlap.
 
 Rebuild with python tools/rnav.py FIX_CSV.zip LIBRARY using the matching FAA NASR FIX CSV archive.
+
+## Procedures and altitude previews
+
+Obtain the [FAA coded instrument procedures](https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/cifp/) directly under the FAA agreement. Follow its error notification requirements. The importer takes a downloaded archive, the library root and the two ISO cycle dates. For example, run this from the checkout for the December 2026 cycle.
+
+    python tools/procedures.py CIFP_261224.zip LIBRARY 2026-12-24 2027-01-21
+
+Copy viewer/data/procedures with the data library. The airport menu groups FAA-coded approaches and departures by identifier. Choose the published segments and check continuity on a current plate. Separate segments are not automatically joined. Blue shows fix connections, orange identifies the missed approach. Unsupported legs are listed without invented geometry. Lettered altitude descriptors and both altitude fields are retained as coded. This preview does not load procedure constraints into the VFR plan.
+
+The aircraft cruise setting starts at 3,500 ft MSL for new profiles. Select a leg altitude or open the nav log to override it. The 3D overlay appears from zoom 6 and scales with terrain exaggeration. It interpolates altitude changes over the first quarter of a leg and descends to a known destination airport over the final quarter. A faint line shows the ground projection. This is a schematic path with no climb performance or terrain occlusion model.
+
+The flight plan checks the displayed path against static B/C/D polygons independently of layer visibility. It conservatively ignores exclusions and activation schedules. It samples coarse terrain along the route and can miss peaks. It does not evaluate obstacles, required clearances, aircraft limitations, weather, TFRs or special use airspace. Use current official sources for flight decisions.

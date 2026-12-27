@@ -16,7 +16,7 @@ export function calculate({dir,nm},a,p){
  const hours=nm/gs,burn=hours*(a.flow??p.flow)
  return {nm,dir,ias,cas,tas,gs,wca,th,mh,ch,hours,burn,error:error||(gs>.001?'':'No forward progress')}
 }
-const aircraft={name:'Example piston',ias:120,correction:0,alt:0,flow:9,usable:40,taxi:1,reserve:45,off:''}
+const aircraft={name:'Example piston',ias:120,correction:0,alt:3500,flow:9,usable:40,taxi:1,reserve:45,off:''}
 const limits={ias:[1,400],correction:[-50,50],alt:[-1500,35000],pa:[-2000,36000],flow:[.1,999],usable:[0,9999],taxi:[0,999],reserve:[0,600],from:[0,360],wind:[0,300],temp:[-90,65],variation:[-180,180],deviation:[-90,90]}
 const clean=(data,base={})=>{
  const out={...base}
@@ -64,7 +64,7 @@ export function planner(getRoute,legs,render,esc){
   const attrs=type==='number'?'step="any" min="'+limits[k][0]+'" max="'+limits[k][1]+'"':'maxlength="35"'
   return '<input type="'+type+'" '+attrs+' data-key="'+k+'" data-row="'+i+'" aria-label="'+(i<0?'Aircraft':'Leg '+(i+1))+' '+k+'" placeholder="'+ph+'" value="'+esc(String(obj[k]??''))+'" '+(i<0&&k!=='off'?'required':'')+'>'
  }
- const fields={name:'Aircraft',ias:'IAS · kt',correction:'CAS − IAS · kt',alt:'Altitude · ft',flow:'Burn · GPH',usable:'Usable on board · gal',taxi:'Taxi · gal',reserve:'Reserve · min',off:'Takeoff · UTC'}
+ const fields={name:'Aircraft',ias:'IAS · kt',correction:'CAS − IAS · kt',alt:'Cruise · ft MSL',flow:'Burn · GPH',usable:'Usable on board · gal',taxi:'Taxi · gal',reserve:'Reserve · min',off:'Takeoff · UTC'}
  const cols=['Fixes','TC','Alt ft','PA ft','From °T','Wind kt','OAT °C','IAS','Δ CAS','CAS','TAS','WCA','TH','Var','MH','Dev','CH','NM','Left','GS','ETE','ETA Z','GPH','Gal','Left gal']
  function open(){
   const route=getRoute(),data=rows()
@@ -76,7 +76,7 @@ export function planner(getRoute,legs,render,esc){
     return '<tr>'+cells.map(k=>k==='fix'?'<th>'+esc(route[i].code)+' → '+esc(route[i+1].code)+'</th>':limits[k]?'<td>'+input(k,a,i)+'</td>':'<td data-out="'+k+'"></td>').join('')+'</tr>'
    }).join('')+'</tbody></table></div><p id="logIssues"></p>'+
    '<p>Blue fields are editable. Blank IAS, CAS correction, altitude and flow inherit the aircraft values. Enter the POH correction for each IAS and configuration. Pressure altitude defaults to the entered altitude and temperature defaults to ISA. Wind is from true north in knots and defaults to calm.</p>'+
-   '<p>WCA is positive right. Variation and compass deviation are positive east and negative west. Fill variation estimates blank values offline with WMM2025 at each starting fix using today’s date and planned altitude. Enter deviation from the aircraft compass card. Times are h:mm. Fuel assumes steady flight per leg plus taxi and a reserve at aircraft flow. No automatic climb, descent, weather or clearance checks.</p><p>Experimental estimates only · Verify aircraft data and all inputs before use. Save route to retain leg settings.</p>'
+   '<p>WCA is positive right. Variation and compass deviation are positive east and negative west. Fill variation estimates blank values offline with WMM2025 at each starting fix using today’s date and planned altitude. Enter deviation from the aircraft compass card. Times are h:mm. Fuel assumes steady flight per leg plus taxi and a reserve at aircraft flow. Map climbs and descents are illustrative. No performance, weather or clearance checks.</p><p>Experimental estimates only · Verify aircraft data and all inputs before use. Save route to retain leg settings.</p>'
   d.querySelector('#wmm').onclick=()=>{
    try{
     const now=new Date()
@@ -137,7 +137,13 @@ export function planner(getRoute,legs,render,esc){
  }
  d.onclose=()=>{try{localStorage.setItem('atlas-aircraft',JSON.stringify(p))}catch{}render()}
  document.querySelector('#log').onclick=open
- return {result,open,export:()=>({aircraft:{...p},legs:rows().map(a=>({...a}))}),
+ function raise(proposed,levels){
+  const ids=keys(),data=rows()
+  proposed.forEach((alt,i)=>{
+   if(alt>levels[i]&&data[i].alt==null)inputs.set(ids[i],{...data[i],alt})
+  })
+ }
+ return {result,open,raise,export:()=>({aircraft:{...p},legs:rows().map(a=>({...a}))}),
  load(r){p=clean(r.aircraft,{...aircraft,ias:Number.isFinite(r.speedKnots)?Math.min(400,Math.max(1,r.speedKnots)):120});inputs=new Map(keys().map((k,i)=>[k,clean(r.legs?.[i])]))},
  reset(){inputs.clear()}}
 }

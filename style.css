@@ -80,3 +80,11 @@ footer{height:35px;color:#d6e5fb;gap:18px;padding:0 22px;font-size:11.5px;font-w
 #procLegs .miss{color:#b23b08}#proc p{margin:8px 0 12px;color:#51647b;font-size:11px;line-height:1.4}
 @media(max-width:740px){#proc{top:auto;bottom:8px;max-height:42%;left:3vw}#proc p{max-height:32px;overflow:auto}}
 .procActive .air{opacity:.14}.procActive .air:hover{opacity:1}
+
+.legAlt,.legCheck{margin-left:54px;font-size:11px;max-width:255px;text-align:left}
+.legAlt{font-weight:650;color:#711eb1;padding:2px 0 5px}
+.legCheck{color:#9c440f;line-height:1.4}
+#altCheck{padding:7px 15px;border-top:1px solid #dee6ef}
+#altCheck button{color:#145ead;font-size:12px;font-weight:600;padding:3px 0}
+#altCheck button:disabled{display:none}
+#altCheck small{display:block;color:#526576;font-size:11px;line-height:1.4}

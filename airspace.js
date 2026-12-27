@@ -78,11 +78,12 @@ export function airspace(map,check,esc,toast){
   else enabled[t.id.slice(5)]=t.checked
   display()
   if(!on)return
-  for(const group of enabled.T?['terminal','transition']:['terminal']){
-   if(!loading.has(group))loading.set(group,load(group).catch(e=>{
-    loading.delete(group);console.warn(e);toast('Could not load '+group+' airspace')
-   }))
-  }
+  for(const group of enabled.T?['terminal','transition']:['terminal'])
+   ensure(group).catch(()=>toast('Could not load '+group+' airspace'))
+ }
+ function ensure(group){
+  if(!loading.has(group))loading.set(group,load(group).catch(e=>{loading.delete(group);throw e}))
+  return loading.get(group)
  }
  function details({lat:y,lon:x}){
   if(!on)return ''
@@ -97,5 +98,5 @@ export function airspace(map,check,esc,toast){
    return '<p><b style="color:'+classes[p.kind][1]+'">'+esc(p.name+' '+p.sector)+'</b><br>'+esc(floor(p)+(top?' – '+top:' floor'))+(p.hours!=='H24'?' · Check hours':'')+'</p>'
   }).join('')+'<small>Static boundaries · Verify current charts and NOTAMs</small></div>'
  }
- return {controls,toggle,details}
+ return {controls,toggle,details,terminal:async()=>{await ensure('terminal');return records}}
 }

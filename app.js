@@ -1,10 +1,11 @@
+import {track} from './track.js'
 import {procedures} from './procedures.js'
 import {geometry,runways} from './runways.js?v=pairs'
 import {base as dataBase,getData} from './endpoints.js'
-import {airspace} from './airspace.js'
+import {airspace} from './airspace.js?v=vertical'
 import {references} from './references.js?v=pairs'
 import {culture,hasCulture,closedSites} from './cultural.js?v=pairs'
-import {planner} from './flight.js'
+import {planner} from './flight.js?v=vertical'
 import {detailed,rasterLevel,layers,style,demSource,tile,sample,offline,origin} from './tiles.js?v=world2'
 const $=q=>document.querySelector(q), $$=q=>[...document.querySelectorAll(q)]
 const icon=(name,size=18)=>'<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">'+icons[name].map(([tag,attr])=>'<'+tag+' '+Object.entries(attr).map(([k,v])=>k+'="'+v+'"').join(' ')+'/>').join('')+'</svg>'
@@ -211,6 +212,9 @@ function draw(){
  if(!map.getSource('flight'))return
  markers.forEach(m=>m.remove());markers=[]
  path('flight',flightOn?route:[])
+ const elevated=is3d&&map.getZoom()>=6
+ map.setPaintProperty('course','line-opacity',elevated?.23:1)
+ map.setPaintProperty('outline','line-opacity',elevated?.32:1)
  if(flightOn){
   route.forEach((a,i)=>markers.push(marker(a,true,i)))
   lengths(route).forEach((l,i)=>{
@@ -226,12 +230,13 @@ function draw(){
  refreshMarkers()
 }
 function render(){
- const nm=total(route),calc=nav.result()
+ const nm=total(route),calc=nav.result(),settings=nav.export()
  $('#stats').innerHTML='<div><label>'+icon('Route',15)+'Total distance</label><strong>'+nm.toFixed(1)+' <small>NM</small></strong></div><div title="Based on navigation log"><label>'+icon('Clock3',15)+'Est. time</label><strong>'+minutes(calc.hours).replace(' min',' <small>min</small>')+'</strong></div>'
  $('#waypoints').innerHTML=route.map((a,i)=>{
   const l=i&&leg(route[i-1],a)
-  return (i?'<div class="leg">'+bearing(l.dir)+'T <b></b> '+l.nm.toFixed(1)+' NM <b></b> '+(calc.list[i-1].error?'Check log':minutes(calc.list[i-1].hours))+'</div>':'')+'<div class="stop '+(!i?'first':i===route.length-1?'last':'')+'"><span class="dot"></span><button class="body" data-fly="'+i+'"><strong>'+esc(a.code)+'</strong><small>'+esc(a.name)+'</small></button><button class="tiny" data-remove="'+i+'" aria-label="Remove '+esc(a.code)+'">'+icon('X',16)+'</button></div>'
+  return (i?'<div class="leg">'+bearing(l.dir)+'T <b></b> '+l.nm.toFixed(1)+' NM <b></b> '+(calc.list[i-1].error?'Check log':minutes(calc.list[i-1].hours))+'</div><button class="legAlt" data-alt="'+(i-1)+'">'+(settings.legs[i-1].alt??settings.aircraft.alt)+' ft MSL · '+(settings.legs[i-1].alt==null?'Default':'Leg')+'</button><div class="legCheck" data-screen="'+(i-1)+'"></div>':'')+'<div class="stop '+(!i?'first':i===route.length-1?'last':'')+'"><span class="dot"></span><button class="body" data-fly="'+i+'"><strong>'+esc(a.code)+'</strong><small>'+esc(a.name)+'</small></button><button class="tiny" data-remove="'+i+'" aria-label="Remove '+esc(a.code)+'">'+icon('X',16)+'</button></div>'
  }).join('')||'<div class="empty">Search for an airport or select a location on the map to start a route.</div>'
+ airborne.update(route,lengths(route))
  $('#save').disabled=$('#download').disabled=!route.length
  draw()
 }
@@ -239,6 +244,11 @@ const closePop=()=>{popup?.remove();popup=null}
 function remove(i){route.splice(i,1);closePop();render()}
 $('#waypoints').onclick=e=>{
  const btn=e.target.closest('button');if(!btn)return
+ if('alt' in btn.dataset){
+  nav.open()
+  const input=document.querySelector('#logbook input[data-key="alt"][data-row="'+btn.dataset.alt+'"]')
+  input?.focus();input?.select();return
+ }
  if('remove' in btn.dataset)remove(+btn.dataset.remove)
  else{let i=+btn.dataset.fly;go(route[i],i)}
 }
@@ -360,6 +370,7 @@ $('#save').onclick=()=>{
 const check=(id,label,on)=>'<label class="row">'+label+'<input type="checkbox" id="'+id+'" '+(on?'checked':'')+'></label>'
 const spaces=airspace(map,check,esc,toast)
 const plates=procedures(map,esc,closePop,()=>{panel('');plan(false)},toast)
+const airborne=track(map,nav,spaces,sample,lookup,render,()=>({three:is3d,visible:flightOn,scale:mode==='cultural'?1:exag}))
 const picker=$('#panel')
 function panel(kind){
  panelName=kind;picker.hidden=!kind;$('#maps').classList.toggle('on',kind==='layers');$('#settings').classList.toggle('on',kind==='settings')
@@ -590,7 +601,7 @@ map.on('move',()=>{$('#north svg').style.transform='rotate('+(-map.getBearing())
 map.on('pitch',()=>{if(is3d){$('#angle').value=Math.round(map.getPitch());$('#pitch output').textContent=$('#angle').value+'°'}})
 map.on('moveend',()=>{if(map.getSource('flight')){draw();drawGrid()}})
 map.on('idle',()=>readout(readAt||current()))
-map.once('style.load',()=>{startLayers();visibility();render();drawGrid();scale();readout(current())})
+map.once('style.load',()=>{startLayers();airborne.install();visibility();render();drawGrid();scale();readout(current())})
 credits();render();scale();readout(current())
 
 const sat=new URLSearchParams(location.search).get('satellite')
