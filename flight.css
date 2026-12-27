@@ -70,25 +70,7 @@
  html:has(#logbook[open]),body:has(#logbook[open]){display:block!important;background:white;height:auto!important;overflow:visible!important;margin:0;padding:0}
  body:has(#logbook[open])>*:not(#navprint),#logbook::backdrop{display:none!important}
  body:has(#logbook[open]) #navprint{display:block;color:#111;font:8pt Arial,sans-serif;font-variant-numeric:tabular-nums;print-color-adjust:exact}
- #navprint section{break-inside:avoid;border:1.5pt solid #111}
+ #navprint section{break-inside:avoid}
  #navprint section+section{break-before:page}
- #navprint h1,#navprint .totals,#navprint .radio th{margin:0;background:#222;color:white;padding:5pt 7pt;font:bold 11pt Arial;letter-spacing:1pt}
- #navprint span{float:right}
- #navprint .details,#navprint p,#navprint small{display:block;padding:4pt 6pt;border-bottom:.6pt solid;margin:0;min-height:19pt;font-size:8pt}
- #navprint main{display:grid;grid-template-columns:76% 24%;position:static;height:auto;width:100%}
- #navprint table{border-collapse:collapse;text-align:center;table-layout:fixed;width:100%;font-size:8pt}
- #navprint th,#navprint td{border:.65pt solid #222;padding:0;overflow-wrap:anywhere}
- #navprint th{background:#ddd;line-height:14pt;font-size:7.5pt}
- #navprint thead th:first-child{width:14%}
- #navprint th:nth-child(4){width:11%}
- #navprint td div{min-height:19pt;padding:4pt 0 2pt}
- #navprint td div+div{border-top:.5pt solid #999}
- #navprint main>div tbody tr{height:19pt}
- #navprint main>div tbody th{background:white;font-size:10pt}
- #navprint main>div tbody td,#navprint main>div tbody th{border-bottom:1.25pt solid #111}
- #navprint .cap{background:#eee}
- #navprint main>div tbody tr:nth-child(even) td:nth-child(7){font-weight:bold}
- #navprint .totals,#navprint .radio th{font-size:8pt;letter-spacing:0;padding:4pt}
- #navprint .radio td:nth-child(2){background:#eee;font-size:7.5pt}
- #navprint section>b{display:block;padding:3pt}
+ #navprint svg{display:block;width:100%;height:auto}
 }

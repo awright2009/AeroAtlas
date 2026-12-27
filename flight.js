@@ -1,4 +1,4 @@
-import {sheets} from './navprint.js?v=stagger'
+import {sheets} from './navprint.js?v=svglog'
 import {wall,instants,stamp,aloft,types,performance,calibration} from './planning.js'
 import {model} from './vendor/geomag.js'
 const r=Math.PI/180, wrap=n=>(n%360+360)%360
