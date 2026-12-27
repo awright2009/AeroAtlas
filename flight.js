@@ -328,7 +328,16 @@ export function planner(getRoute,legs,render,esc,append,getData){
    if(alt>levels[i]&&data[i].alt==null)inputs.set(ids[i],{...data[i],alt})
   })
  }
- return {result,open,raise,export:()=>({departure:departure.id===origin()?{...departure}:{},hadForecast:!!wx,aircraft:{...p},legs:rows().map(a=>({...a}))}),
+ function setAltitude(i,value){
+  const key=keys()[i],row={...rows()[i]}
+  if(key==null)return
+  if(value===null)delete row.alt
+  else if(Number.isFinite(value)&&value>=limits.alt[0]&&value<=limits.alt[1])row.alt=value
+  else return
+  inputs.set(key,row)
+  render()
+ }
+ return {result,open,raise,setAltitude,export:()=>({departure:departure.id===origin()?{...departure}:{},hadForecast:!!wx,aircraft:{...p},legs:rows().map(a=>({...a}))}),
  load(r){
   wx=null;notice=''
   if(r.hadForecast)notice='Saved departure loaded. Fetch winds again or enter them manually.'

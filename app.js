@@ -1,14 +1,14 @@
 import {obstacles} from './obstacles.js?v=coords'
 import {installGlobe} from './globe.js'
 import {patterns} from './patterns.js?v=turns'
-import {track} from './track.js?v=turns'
+import {track} from './track.js?v=vertical1'
 import {procedures} from './procedures.js'
 import {geometry,runways} from './runways.js?v=pairs'
 import {base as dataBase,getData} from './endpoints.js'
 import {airspace} from './airspace.js?v=shelves2'
 import {references} from './references.js?v=pairs'
 import {culture,hasCulture,closedSites} from './cultural.js?v=pairs'
-import {planner} from './flight.js?v=svglog'
+import {planner} from './flight.js?v=vertical1'
 import {orthos,detailed,rasterLevel,layers,style,demSource,tile,sample,offline,origin} from './tiles.js?v=ortho1'
 const $=q=>document.querySelector(q), $$=q=>[...document.querySelectorAll(q)]
 const icon=(name,size=18)=>'<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">'+icons[name].map(([tag,attr])=>'<'+tag+' '+Object.entries(attr).map(([k,v])=>k+'="'+v+'"').join(' ')+'/>').join('')+'</svg>'
@@ -58,7 +58,7 @@ const byCodes=codes=>codes.map(id=>lookup.get(id))
 const tahoe=()=>byCodes(['KTRK','KCXP','KTVL'])
 const texas=()=>byCodes(['KFTW','KDTO','KADS'])
 const mobile=()=>innerWidth<=740
-let grassOn=true,privateOn=true,route=[],mode='terrain',airOn=true,flightOn=true,grid=false,labels=true,tool='',measured=[],popup,markers=[],navs=[],readAt,known=[],saved=[],panelName='',is3d=false,lastView,custom=1,exag=1.8
+let grassOn=true,privateOn=true,route=[],mode='terrain',airOn=true,flightOn=true,grid=false,labels=true,tool='',measured=[],popup,markers=[],navs=[],readAt,known=[],saved=[],panelName='',is3d=false,lastView,custom=1,exag=1
 try{saved=JSON.parse(localStorage.getItem('atlas-routes')||'[]')}catch{}
 const rad=Math.PI/180
 function leg(a,b){

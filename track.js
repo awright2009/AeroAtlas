@@ -1,8 +1,10 @@
+import {vertical} from './vertical.js'
 import {profile,crossings,conflicts,avoid} from './profile.js?v=turns'
 
 // A 2D canvas follows MapLibre's custom-layer camera. Altitude is MSL, so it
 // never inherits the elevation of individual terrain pixels under the route.
 export function track(map,nav,spaces,sample,lookup,render,settings){
+ const view=vertical(nav,spaces,sample)
  const canvas=document.createElement('canvas')
  canvas.id='airTrack'
  canvas.style.cssText='position:absolute;inset:0;pointer-events:none;width:100%;height:100%'
@@ -131,6 +133,7 @@ export function track(map,nav,spaces,sample,lookup,render,settings){
   route=patterns?points.map(a=>({...a,ft:null})):points.map(airport)
   const data=nav.export()
   legs=profile(route,data.legs.map(l=>l.alt??data.aircraft.alt),lengths)
+  view.update(route,legs,lengths)
   geometry=legs.map((l,i)=>(l.pieces||[l]).flatMap((part,j)=>{
    const n=l.pieces&&j!==l.cruise?Math.min(24,Math.max(1,Math.ceil(lengths[i].parts[j].nm*12))):32
    return Array.from({length:n+1},(_,k)=>mercator(part.at(k/n)))
