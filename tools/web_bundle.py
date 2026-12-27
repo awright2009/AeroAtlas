@@ -4,7 +4,7 @@ import argparse,zipfile,json
 from urllib.parse import urlsplit
 root=Path(__file__).resolve().parents[1]
 files=['planning.js','patterns.js','track.js','profile.js','procedures.js','runways.js','favicon.svg','index.html','airfields.html','config.js','endpoints.js','app.js','airspace.js',
-       'cultural.js','flight.js','references.js','tiles.js','relief.js','style.css',
+       'cultural.js','flight.js','navprint.js','references.js','tiles.js','relief.js','style.css',
        'references.css','flight.css','data/imagery.jpg','data/terrain.jpg',
        'data/sectional/11/471/825.webp','data/cultural/16/15034/26412.jpg']
 def bundle(dest,url=None):

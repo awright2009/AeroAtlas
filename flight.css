@@ -24,13 +24,10 @@
 #logbook p{font-size:12px;color:#526781;line-height:1.55;margin:9px 0}
 #logbook #logIssues{color:#b23212;font-weight:650}
 @media(max-width:660px){#logbook{padding:0 12px 10px}.lognav{margin:0 -12px;padding:12px}.lognav h2{font-size:16px}.lognav button{padding:7px}.lognav small{font-size:8px}#logbook .ac{gap:6px}#logbook .ac label{min-width:100px}#logbook .summary{gap:8px;padding:10px}.summary div{min-width:85px}.summary strong{font-size:14px}}
-@page{size:landscape;margin:8mm}
-@media print{body:has(#logbook[open])>*:not(#logbook){display:none!important}body:has(#logbook[open]){background:white;display:block;overflow:visible;height:auto}#logbook[open]{position:static;overflow:visible;max-height:none;width:100%;padding:0;box-shadow:none}#logbook::backdrop{background:white}#logbook .scroll{overflow:visible;max-height:none;border:0}#logbook .lognav{background:white;color:black;margin:0;padding:0}.lognav button{display:none}#logbook table,#logbook td input{font-size:8px}#logbook th,#logbook td,#logbook th:first-child{padding:3px 1px}#logbook td input{width:31px;padding:0;border:none}#logbook thead tr:first-child th{background:white;color:black;font-size:8px}#logbook tr{break-inside:avoid}#logbook thead,#logbook th:first-child{position:static}}
 #logbook .ac label{display:flex;flex-direction:column;align-items:stretch;white-space:normal;justify-content:flex-end}
 #logbook .ac input{display:block}
 @media(min-width:1300px) and (max-width:1600px){#logbook td,#logbook th{padding:8px 4px}#logbook td input{width:50px}#logbook table{font-size:11px}}
 @media(max-width:590px){.lognav{flex-wrap:wrap}.lognav div{width:100%}}
-@media print{#logbook .ac{gap:5px}#logbook .ac label{font-size:10px;min-width:68px}#logbook .ac input{font-size:10px}}
 #logbook .lognav button:hover{background:#245fba;color:white}
 #quick #usa{background:#eef5ff;color:#1259bd;align-self:stretch}
 @media(max-width:450px){#quick #usa{width:49px}#quick:has(#usa) button{width:59px}}
@@ -66,4 +63,32 @@
 #logbook .autoWx{background:#e0f6ef;border-color:#9ad9c7}
 #logbook .autoWx::placeholder{color:#005846;font-weight:600}
 @media(max-width:850px){.lognav{flex-wrap:wrap}}
-@media print{#logbook .schedule button,#logbook .fleet button{display:none}}
+#navprint{display:none}
+#logbook td input[data-key=variation]{width:65px}
+@page{size:letter landscape;margin:0.32in}
+@media print{
+ html:has(#logbook[open]),body:has(#logbook[open]){display:block!important;background:white;height:auto!important;overflow:visible!important;margin:0;padding:0}
+ body:has(#logbook[open])>*:not(#navprint),#logbook::backdrop{display:none!important}
+ body:has(#logbook[open]) #navprint{display:block;color:#111;font:8pt Arial,sans-serif;font-variant-numeric:tabular-nums;print-color-adjust:exact}
+ #navprint section{break-inside:avoid;border:1.5pt solid #111}
+ #navprint section+section{break-before:page}
+ #navprint h1,#navprint .totals,#navprint .radio th{margin:0;background:#222;color:white;padding:5pt 7pt;font:bold 11pt Arial;letter-spacing:1pt}
+ #navprint span{float:right}
+ #navprint .details,#navprint p,#navprint small{display:block;padding:4pt 6pt;border-bottom:.6pt solid;margin:0;min-height:19pt;font-size:8pt}
+ #navprint main{display:grid;grid-template-columns:76% 24%;position:static;height:auto;width:100%}
+ #navprint table{border-collapse:collapse;text-align:center;table-layout:fixed;width:100%;font-size:8pt}
+ #navprint th,#navprint td{border:.65pt solid #222;padding:0;overflow-wrap:anywhere}
+ #navprint th{background:#ddd;line-height:14pt;font-size:7.5pt}
+ #navprint thead th:first-child{width:14%}
+ #navprint th:nth-child(4){width:11%}
+ #navprint td div{min-height:19pt;padding:4pt 0 2pt}
+ #navprint td div+div{border-top:.5pt solid #999}
+ #navprint main>div tbody tr{height:19pt}
+ #navprint main>div tbody th{background:white;font-size:10pt}
+ #navprint main>div tbody td,#navprint main>div tbody th{border-bottom:1.25pt solid #111}
+ #navprint .cap{background:#eee}
+ #navprint main>div tbody tr:nth-child(even) td:nth-child(7){font-weight:bold}
+ #navprint .totals,#navprint .radio th{font-size:8pt;letter-spacing:0;padding:4pt}
+ #navprint .radio td:nth-child(2){background:#eee;font-size:7.5pt}
+ #navprint section>b{display:block;padding:3pt}
+}

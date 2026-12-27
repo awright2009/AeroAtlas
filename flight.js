@@ -1,3 +1,4 @@
+import {sheets} from './navprint.js?v=stagger'
 import {wall,instants,stamp,aloft,types,performance,calibration} from './planning.js'
 import {model} from './vendor/geomag.js'
 const r=Math.PI/180, wrap=n=>(n%360+360)%360
@@ -44,6 +45,35 @@ const clean=(data,base={})=>{
  return out
 }
 const num=(v,n=1)=>Number.isFinite(v)?v.toFixed(n):'—'
+export const signed=(v,n=1)=>Number.isFinite(v)?(+v.toFixed(n)>0?'+':'')+(+v.toFixed(n)||0).toFixed(n):'—'
+export function variationCache(factory=model){
+ const name='atlas-wmm2025-v1'
+ let entries=new Map()
+ try{entries=new Map(JSON.parse(localStorage.getItem(name)||'[]').slice(-512))}catch{}
+ return (route,rows,alt,date,refresh=false)=>{
+  const day=date.toISOString().slice(0,10)
+  if(date.getUTCFullYear()<2025||date.getUTCFullYear()>2029)return rows
+  let field,changed=false
+  const data=rows.map((row,i)=>{
+   if(row.variation!=null)return row
+   const {lat,lon}=route[i],height=row.alt??alt,key=[day,lat,lon,height].join('/')
+   let v=entries.get(key)
+   if(refresh||!Number.isFinite(v)||Math.abs(v)>180){
+    try{
+     field??=factory(new Date(day+'T12:00:00Z'))
+     v=field.point([lat,lon,height*.0003048]).decl
+     if(!Number.isFinite(v)||Math.abs(v)>180)return row
+     entries.set(key,+v.toFixed(1))
+     if(entries.size>512)entries.delete(entries.keys().next().value)
+     changed=true
+    }catch{return row}
+   }
+   return {...row,variation:entries.get(key),modeled:true}
+  })
+  if(changed)try{localStorage.setItem(name,JSON.stringify([...entries]))}catch{}
+  return data
+ }
+}
 const deg=v=>v==null?'—':String(Math.round(v)%360).padStart(3,'0')+'°'
 function time(m){
  const t=Math.round(m)
@@ -130,8 +160,11 @@ export function planner(getRoute,legs,render,esc,append,getData){
   })
  }
  function rows(){return keys().map(k=>inputs.get(k)||{})}
- function result(){
-  const route=getRoute(),data=rows()
+ const variations=variationCache()
+ function result(refresh=false){
+  const route=getRoute(),utc=clock().utc
+  const day=new Date(utc??(departure.date||Date.now()))
+  const data=Number.isFinite(+day)?variations(route,rows(),p.alt,day,refresh):rows()
   const active=wx&&wx.id===signature()&&Date.now()/1000-wx.run<43200&&clock().utc>=Date.now()-900000
   let t=active?clock().utc/1000:0
   const list=legs(route).map((l,i)=>{
@@ -143,7 +176,7 @@ export function planner(getRoute,legs,render,esc,append,getData){
    const usable=v&&Math.abs(t+calc.hours*1800-f.valid)<=5400
    if(v&&!usable)calc=calculatePath(l,row,p)
    t+=calc.hours*3600
-   return {...calc,weather:usable?v:null,valid:usable?f.valid:null,manual,forecast:!!wx}
+   return {...calc,row,weather:usable?v:null,valid:usable?f.valid:null,manual,forecast:!!wx}
   })
   const valid=list.every(l=>!l.error)
   const hours=valid?list.reduce((t,l)=>t+l.hours,0):null
@@ -151,11 +184,15 @@ export function planner(getRoute,legs,render,esc,append,getData){
   return {list,hours,trip}
  }
  const d=document.createElement('dialog')
+ const paper=document.createElement('div')
+ paper.id='navprint'
+ document.body.append(paper)
+ window.addEventListener('beforeprint',()=>{if(d.open)update()})
  d.id='logbook'
  document.body.appendChild(d)
  const input=(k,obj,i=-1,ph='')=>{
-  const type=k==='name'?'text':k==='off'?'time':'number'
-  const attrs=type==='number'?'step="any" min="'+limits[k][0]+'" max="'+limits[k][1]+'"':'maxlength="35"'
+  const type=k==='name'||k==='variation'?'text':k==='off'?'time':'number'
+  const attrs=k==='variation'?'inputmode="decimal"':type==='number'?'step="any" min="'+limits[k][0]+'" max="'+limits[k][1]+'"':'maxlength="35"'
   return '<input type="'+type+'" '+attrs+' data-key="'+k+'" data-row="'+i+'" aria-label="'+(i<0?'Aircraft':'Leg '+(i+1))+' '+k+'" placeholder="'+ph+'" value="'+esc(String(obj[k]??''))+'" '+(i<0&&k!=='off'?'required':'')+'>'
  }
  const fields={name:'Aircraft',ias:'IAS · kt',correction:'CAS − IAS · kt',alt:'Cruise · ft MSL',flow:'Burn · GPH',usable:'Usable on board · gal',taxi:'Taxi · gal',reserve:'Reserve · min'}
@@ -173,7 +210,7 @@ export function planner(getRoute,legs,render,esc,append,getData){
     return '<tr>'+cells.map(k=>k==='fix'?'<th>'+esc(route[i].code)+' → '+esc(route[i+1].code)+'</th>':limits[k]?'<td>'+input(k,a,i)+'</td>':'<td data-out="'+k+'"></td>').join('')+'</tr>'
    }).join('')+'</tbody></table></div><p id="logIssues"></p>'+
    '<p>With traffic patterns, course and headings describe the connecting segment. Distance, average GS, time and fuel include each turn segment using the same leg airspeed, altitude, wind and flow. Blue fields are editable. Blank IAS, correction and flow follow the selected profile. POH mode estimates IAS from interpolated KTAS. Manual IAS does not change modeled fuel flow. Enter the POH correction for each IAS and configuration. Pressure altitude defaults to the entered altitude and temperature defaults to ISA. Wind is from true north in knots and defaults to calm.</p>'+
-   '<p>WCA is positive right. Variation and compass deviation are positive east and negative west. Fill variation estimates blank values offline with WMM2025 at each starting fix using the selected departure instant (today if blank) and planned altitude. Enter deviation from the aircraft compass card. Times are h:mm. Fuel assumes steady flight per leg plus taxi and a reserve at aircraft flow (last leg flow in POH mode). Map climbs and descents are illustrative. No climb model, weather suitability or clearance checks.</p><p>Experimental estimates only · Verify aircraft data and all inputs before use. Save route to retain leg settings.</p>'
+   '<p>WCA is positive right. Variation and compass deviation are positive east and negative west. WMM2025 estimates variation offline at each starting fix using the departure day (today if blank) and planned altitude. Clear a manual value to restore automatic variation. Fill variation refreshes estimates and keeps overrides. Enter deviation from the aircraft compass card. Times are h:mm. Fuel assumes steady flight per leg plus taxi and a reserve at aircraft flow (last leg flow in POH mode). Map climbs and descents are illustrative. No climb model, weather suitability or clearance checks.</p><p>Experimental estimates only · Verify aircraft data and all inputs before use. Save route to retain leg settings.</p>'
   const plane=d.querySelector('#plane')
   plane.value=p.type||''
   const note=d.querySelector('#planeNote')
@@ -198,32 +235,14 @@ export function planner(getRoute,legs,render,esc,append,getData){
    open()
    d.querySelector('tbody tr:last-child')?.scrollIntoView({block:'nearest'})
   })
-  d.querySelector('#wmm').onclick=()=>{
-   try{
-    const now=new Date(clock().utc??Date.now())
-    if(now.getUTCFullYear()<2025||now.getUTCFullYear()>2029)throw Error()
-    const field=model(now)
-    const values=rows(),ids=keys()
-    d.querySelectorAll('input[data-key="variation"]').forEach((el,i)=>{
-     if(el.value)return
-     const {lat,lon}=route[i],a=values[i]
-     const v=field.point([lat,lon,(a.alt??p.alt)*.0003048]).decl
-     if(Number.isFinite(v)){
-      a.variation=+v.toFixed(1)
-      inputs.set(ids[i],a)
-      el.value=a.variation
-     }
-    })
-    update()
-   }catch{d.querySelector('#logIssues').textContent='Model unavailable for this date. Enter variation manually.'}
-  }
+  d.querySelector('#wmm').onclick=()=>update(true)
   d.querySelector('#doneLog').onclick=()=>d.close()
-  d.querySelector('#printLog').onclick=()=>window.print()
+  d.querySelector('#printLog').onclick=()=>{const bad=d.querySelector("input:invalid");if(bad)bad.reportValidity();else window.print()}
   setupTime()
   if(!d.open)d.showModal()
  }
- function update(){
-  const {list,hours,trip}=result(),data=rows()
+ function update(refresh=false){
+  const {list,hours,trip}=result(refresh),data=rows(),lines=[]
   let left=list.reduce((n,l)=>n+l.nm,0),elapsed=0,fuel=p.usable-p.taxi,valid=true
   const total=left,issues=[]
   const {utc,times}=clock(),off=utc==null?null:Math.floor(utc/60000)%1440
@@ -238,6 +257,10 @@ export function planner(getRoute,legs,render,esc,append,getData){
   if(wx&&count<list.length)issues.push('Forecast incomplete. Check each leg before using totals.')
   d.querySelectorAll('tbody tr').forEach((tr,i)=>{
    const l=list[i],a=data[i]
+   const mag=tr.querySelector('[data-key="variation"]')
+   mag.title=a.variation!=null?'Manual · clear to use WMM2025':l.row.modeled?'WMM2025 · automatic':'Enter variation manually'
+   if(document.activeElement!==mag&&mag.validity.valid)mag.value=l.row.variation==null?'':l.row.modeled?signed(l.row.variation):(a.variation>0?'+':'')+a.variation
+   if(l.row.variation==null&&!issues.includes('Variation unavailable. Enter manually.'))issues.push('Variation unavailable. Enter manually.')
    const hints={alt:p.alt,pa:a.alt??p.alt,ias:p.ias,correction:p.correction,wind:0,temp:num(15-.0019812*(a.pa??a.alt??p.alt)),flow:p.flow}
    if(p.type&&l.error?.startsWith('Outside POH')){hints.ias=hints.flow=hints.correction='—'}
    else if(p.type){
@@ -258,7 +281,9 @@ export function planner(getRoute,legs,render,esc,append,getData){
    elapsed+=l.hours*60;fuel-=l.burn
    const eta=off==null||!valid?'—':time((Math.round(off+elapsed))%1440)+(Math.round(off+elapsed)>=1440?' +'+Math.floor(Math.round(off+elapsed)/1440):'')
    const out={dir:deg(l.dir),nm:num(l.nm),left:num(Math.max(0,left)),cas:l.error?'—':num(l.cas),tas:!l.error&&l.cas>0?num(l.tas):'—',eta,remaining:valid?num(fuel,2):'—'}
-   if(!l.error)Object.assign(out,{wca:num(l.wca),th:deg(l.th),mh:deg(l.mh),ch:deg(l.ch),gs:num(l.gs),ete:time(l.hours*60),burn:num(l.burn,2)})
+   if(!l.error)Object.assign(out,{wca:signed(l.wca),th:deg(l.th),mh:deg(l.mh),ch:deg(l.ch),gs:num(l.gs),ete:time(l.hours*60),burn:num(l.burn,2)})
+   const value=k=>a[k]??hints[k]
+   lines.push({...out,alt:value('alt'),from:value('from'),wind:value('wind'),temp:value('temp'),ias:num(l.ias),flow:num(l.flow,2),variation:l.row.modeled?signed(l.row.variation):a.variation==null?'—':(a.variation>0?'+':'')+a.variation,dev:a.deviation==null?'':signed(a.deviation),source:l.manual?'Manual':l.weather?'GFS':'Calm'})
    tr.querySelectorAll('[data-out]').forEach(td=>td.textContent=out[td.dataset.out]??'—')
   })
   const reserve=(p.type?(list.at(-1)?.flow??p.flow):p.flow)*p.reserve/60,required=trip+p.taxi+reserve
@@ -266,8 +291,10 @@ export function planner(getRoute,legs,render,esc,append,getData){
   if(valid&&required>p.usable)issues.push('Fuel shortfall including reserve · '+num(required-p.usable,2)+' gal')
   const bad=d.querySelector('input:invalid')
   d.querySelector('#logIssues').textContent=bad?'Check the highlighted input. Estimates use the last valid values.':issues.join(' • ')
+  paper.innerHTML=bad?'<h2>Correct invalid flight plan inputs before printing.</h2>':sheets(esc,getRoute(),lines,p,departure,utc,issues,{nm:num(total),ete:valid?time(hours*60):'—',trip:num(trip,2),reserve:num(reserve,2),required:valid?num(required,2):'—'})
   d.querySelector('.summary').innerHTML=[['Distance',num(total)+' NM'],['En route',valid?time(hours*60):'—'],['Trip fuel',num(trip,2)+' gal'],['Reserve',num(reserve,2)+' gal'],['Total required',valid?num(required,2)+' gal':'—'],['Landing fuel',valid?num(fuel,2)+' gal':'—']].map(([t,v])=>'<div>'+t+'<strong>'+v+'</strong></div>').join('')
  }
+ d.addEventListener('focusout',e=>{if(e.target.dataset.key==='variation')update()})
  d.oninput=e=>{
   const el=e.target,k=el.dataset.key,i=+el.dataset.row
   if(!k){
@@ -280,9 +307,14 @@ export function planner(getRoute,legs,render,esc,append,getData){
    wx=null;notice=''
    update();return
   }
+  if(k==='variation'){
+   const v=el.value.trim()
+   el.setCustomValidity(!v||(/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(v)&&Math.abs(+v)<=180)?'':'Enter −180 to +180 or clear for automatic.')
+  }
   if(el.validity.valid){
    const obj=i<0?p:rows()[i]
-   if(el.type==='number'&&!el.value)delete obj[k]
+   if(k==='variation'&&el.value.trim())obj[k]=+el.value
+   else if(k==='variation'||el.type==='number'&&!el.value)delete obj[k]
    else obj[k]=el.type==='number'?el.valueAsNumber:el.value
    if(i>=0)inputs.set(keys()[i],obj)
   }
