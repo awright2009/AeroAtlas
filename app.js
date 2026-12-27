@@ -1,12 +1,12 @@
 import {patterns} from './patterns.js'
-import {track} from './track.js?v=circuit'
+import {track} from './track.js?v=shelves'
 import {procedures} from './procedures.js'
 import {geometry,runways} from './runways.js?v=pairs'
 import {base as dataBase,getData} from './endpoints.js'
-import {airspace} from './airspace.js?v=circuit'
+import {airspace} from './airspace.js?v=shelves'
 import {references} from './references.js?v=pairs'
 import {culture,hasCulture,closedSites} from './cultural.js?v=pairs'
-import {planner} from './flight.js?v=circuit'
+import {planner} from './flight.js?v=shelves'
 import {detailed,rasterLevel,layers,style,demSource,tile,sample,offline,origin} from './tiles.js?v=world2'
 const $=q=>document.querySelector(q), $$=q=>[...document.querySelectorAll(q)]
 const icon=(name,size=18)=>'<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">'+icons[name].map(([tag,attr])=>'<'+tag+' '+Object.entries(attr).map(([k,v])=>k+'="'+v+'"').join(' ')+'/>').join('')+'</svg>'
@@ -67,7 +67,7 @@ const lengths=arr=>arr.slice(1).map((b,i)=>leg(arr[i],b))
 const total=arr=>lengths(arr).reduce((d,v)=>v.nm+d,0)
 const circuits=patterns(()=>route,lookup,leg,render,()=>getData('data/patterns.json').then(r=>r.json()),esc)
 const planned=circuits.paths
-const nav=planner(()=>route,planned,render,esc)
+const nav=planner(()=>route,planned,render,esc,append)
 const minutes=h=>{if(!Number.isFinite(h))return '—';let t=Math.round(h*60);return (t>=60?Math.floor(t/60)+'h ':'')+(t%60)+' min'}
 const bearing=n=>String(Math.round(n)%360).padStart(3,'0')+'°'
 const initialZoom=()=>Math.min(10.22,Math.max(7.5,Math.log2(Math.min((innerHeight-105)*.65*360*.775/.425,(innerWidth-(mobile()?70:420))*.78*360/.5)/512)))
@@ -294,7 +294,7 @@ function choose(a,i){
 function append(a){
  if(a.closed)return toast('This airfield is closed.')
  if(route.length>=50){toast('Limit of 50 waypoints');return}
- if(route.length&&leg(route.at(-1),a).nm<.001){toast('Already the last waypoint');return}
+ if(route.length&&leg(route.at(-1),a).nm<.001&&(!lookup.has(a.code)||a.aid)){toast('Already the last waypoint');return}
  if(!a.code){let code;do{code='WP'+String(custom++).padStart(2,'0')}while(route.some(r=>r.code===code));a={...a,code,name:coords(a)}}
  route.push({...a});flightOn=true;closePop();endTool();render();plan(true)
  $('#planScroll').scrollTop=$('#planScroll').scrollHeight
@@ -308,7 +308,8 @@ function details(a,i){
  closePop()
  const entry=!a.aid&&lookup.get(a.code)
  if(entry&&leg(a,entry).nm<.5)a={...entry,...a}
- const buttons='<div class="actions">'+(a.closed?'':i==null?'<button class="primary" id="put">'+icon('Plus',16)+'Add to route</button>':'<button class="outlined" id="up" aria-label="Move up" '+(i===0?'disabled':'')+'>'+icon('ArrowUp',16)+'</button><button class="outlined" id="down" aria-label="Move down" '+(i===route.length-1?'disabled':'')+'>'+icon('ArrowDown',16)+'</button><button class="outlined" id="remove">Remove</button>')+'<button class="tiny" id="copy" title="Copy coordinates">'+icon('Crosshair',16)+'</button></div>'
+ const again=i!=null&&!a.closed?'<button id="put" class="primary" style="margin-top:8px;width:100%">Add '+esc(a.code)+' again</button>':''
+ const buttons=again+'<div class="actions">'+(a.closed?'':i==null?'<button class="primary" id="put">'+icon('Plus',16)+'Add to route</button>':'<button class="outlined" id="up" aria-label="Move up" '+(i===0?'disabled':'')+'>'+icon('ArrowUp',16)+'</button><button class="outlined" id="down" aria-label="Move down" '+(i===route.length-1?'disabled':'')+'>'+icon('ArrowDown',16)+'</button><button class="outlined" id="remove">Remove</button>')+'<button class="tiny" id="copy" title="Copy coordinates">'+icon('Crosshair',16)+'</button></div>'
  popup=new maplibregl.Popup({offset:15,maxWidth:'310px',focusAfterOpen:false,closeOnClick:false}).setLngLat(pos(a)).setHTML('<h2>'+esc(a.closed?'CLOSED · '+a.ident:a.code||'Map point')+'</h2><p>'+esc(a.name===coords(a)?'':a.name||'')+'</p><p>'+coords(a)+'</p><p class="caption">XYZ &nbsp;'+xyz(a)+'</p>'+(a.ft!=null?'<p>Elevation '+a.ft.toLocaleString()+' ft</p>':'')+(a.closed?'<p>Historical reference only · OurAirports</p>'+(a.history?'<p><a href="'+esc(a.history)+'" target="_blank" rel="noopener">Historical charts and photos ↗</a></p>':''):'')+(entry&&!a.closed&&leg(a,entry).nm<.5?'<div class="refLinks">Checking airport references…</div><div class="refLinks procLinks"></div>':'')+spaces.details(a)+runwayInfo(a)+(!a.aid&&hasCulture(a.code)?'<button class="outlined" id="exploreAir">Explore airfield</button>':'')+buttons).addTo(map)
  const links=popup.getElement().querySelector('.refLinks')
  if(links){
@@ -326,8 +327,8 @@ function details(a,i){
  }
  $('#copy').onclick=()=>copy(a)
  if(a.closed)return
- if(i==null)$('#put').onclick=()=>append(a)
- else{
+ $('#put').onclick=()=>append(a)
+ if(i!=null){
   $('#remove').onclick=()=>remove(i)
   const swap=j=>{[route[j],route[i]]=[route[i],route[j]];render();details(a,j)}
   $('#up').onclick=()=>swap(i-1);$('#down').onclick=()=>swap(i+1)
