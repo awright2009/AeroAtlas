@@ -5,12 +5,16 @@ export const layers=(await (await getData('data/tiles.json')).json()).layers
 const warm=new Map(),origins=new Map()
 export const offline=!!layers.dem.offline
 export function origin(lat,lon,z){return origins.get(tile(lat,lon,Math.max(0,Math.min(layers.dem.maxzoom,Math.round(z+Math.log2(512/200))))).join('/'))||'overview'}
+export const orthos=[]
 if(offline){
  delete layers.sectional.bounds
  delete layers.dem.bounds
  delete layers.osm.bounds
  // Keep the existing local street tiles overzoomed during a planet import.
  const coverage=await getData('library.json',{cache:'no-store'}).then(r=>r.json()).catch(()=>({}))
+ for(const area of coverage.orthos||[]){
+  if(/^[a-z0-9-]+$/.test(area.id)&&area.bounds?.length===4)orthos.push(area)
+ }
  if(coverage.planet)Object.assign(layers.osm,{minzoom:6,maxzoom:14})
 }
 export function tile(lat,lon,z){
@@ -82,10 +86,20 @@ async function chartDetail(buf,signal){
   return (await ctx.canvas.convertToBlob({type:'image/png'})).arrayBuffer()
  }finally{image.close()}
 }
+const transparentTile=Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNgYGBgAAAABQABeqhXUAAAAABJRU5ErkJggg=='),c=>c.charCodeAt(0)).buffer
 export const detailed=new Set()
 maplibregl.addProtocol('atlas',async ({url},abort)=>{
  const [kind,...args]=url.substring(8).split('/'),[z,x,y]=args.map(Number)
- if(kind==='naip'){
+ if(kind==='naip'||kind==='imageryHD'){
+  if(z>=15&&orthos.some(({bounds:[w,s,e,n]})=>{
+   const size=2**z,lat=r=>Math.atan(Math.sinh(Math.PI*(1-2*r/size)))*180/Math.PI
+   return x*360/size-180>=w&&(x+1)*360/size-180<=e&&lat(y)<=n+1e-9&&lat(y+1)>=s-1e-9
+  }))return {data:transparentTile.slice(0)}
+  if(kind==='imageryHD'){
+   const r=await fetch(base+'aerial/imagery/'+args.join('/'),{signal:abort.signal})
+   if(!r.ok)throw Error('Imagery unavailable')
+   return {data:await r.arrayBuffer()}
+  }
   const r=await fetch(base+'aerial/naip/'+args.join('/'),{signal:abort.signal})
   if(!r.ok)throw Error('NAIP unavailable')
   const data=await r.arrayBuffer()
@@ -129,7 +143,7 @@ const road=cls('motorway','trunk','primary','secondary','tertiary')
 const width=interp(6,.8,10,2.4,14,6)
 const transparent={visibility:'none'}
 export const style={version:8,glyphs:base+'data/fonts/{fontstack}/{range}.pbf',sources:{osm:source('osm'),relief:source('relief'),sectional:source('sectional'),imagery:source('imagery'),...Object.fromEntries(['imagery','naip'].map(kind=>[kind+'HD',{
- type:'raster',tileSize:256,tiles:[kind==='naip'?'atlas://naip/{z}/{x}/{y}':base+'aerial/'+kind+'/{z}/{x}/{y}'],bounds:[-126,24,-66,50],
+ type:'raster',tileSize:256,tiles:[kind==='naip'?'atlas://naip/{z}/{x}/{y}':'atlas://imageryHD/{z}/{x}/{y}'],bounds:[-126,24,-66,50],
  minzoom:kind==='naip'?16:12,maxzoom:16,attribution:'USGS · USDA NAIP'
 }]))},layers:[
  {id:'background',type:'background',paint:{'background-color':'#e6ebda'}},
@@ -173,4 +187,12 @@ if(offline){
    layout:{'text-font':[nation?'Noto Sans Bold':'Noto Sans Regular'],'text-field':['get','title'],'text-size':nation?14:12,'text-padding':8},
    paint:{'text-color':'#203949','text-halo-color':'#fffff2','text-halo-width':1.5}})))
  style.layers.find(l=>l.id==='imagery').minzoom=5
+}
+
+for(const {id,bounds:[w,s,e,n]} of orthos){
+ const key='ortho-'+id
+ // Nudge the edge inward to avoid rounding into an unavailable adjacent tile.
+ style.sources[key]={type:'raster',tileSize:512,minzoom:14,maxzoom:17,
+  bounds:[w+1e-9,s+1e-9,e-1e-9,n-1e-9],tiles:[base+'data/ortho/'+id+'/{z}/{x}/{y}.jpg'],attribution:'USDA NAIP'}
+ style.layers.push({id:key,type:'raster',source:key,minzoom:14,layout:transparent,paint:{'raster-fade-duration':0}})
 }

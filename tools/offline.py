@@ -65,6 +65,7 @@ def high(z,x,y):
 blank=png(Image.new('RGBA',(256,256)))
 overlay=os.environ.get('AEROATLAS_DOF_ROOT')
 dof_dir=(Path(overlay)/'viewer/data/dof').resolve() if overlay else None
+ortho_dir=((Path(overlay)/'viewer' if overlay else packs.viewer if unpacked else site)/'data/ortho').resolve()
 class Files(SimpleHTTPRequestHandler):
     extensions_map={**SimpleHTTPRequestHandler.extensions_map,'.js':'text/javascript','.pbf':'application/x-protobuf'}
     def translate_path(self,path):
@@ -90,6 +91,10 @@ class Files(SimpleHTTPRequestHandler):
         self.send_header('Content-Type',typ)
         self.send_header('Content-Length',str(len(b)))
         self.send_header('X-Atlas-Source',source)
+        if source=='NAIP mosaic':
+            self.send_header('Cache-Control','public, max-age=86400')
+        elif source in ('imagery','naip','overview'):
+            self.send_header('Cache-Control','private, max-age=300')
         self.end_headers()
         self.wfile.write(b)
     def do_OPTIONS(self):
@@ -104,6 +109,14 @@ class Files(SimpleHTTPRequestHandler):
         return references.weather_post(self,urlsplit(self.path).path)
     def do_GET(self):
         path=urlsplit(self.path).path
+        if path.startswith('/data/ortho/'):
+            name=path[len('/data/ortho/'):]
+            if not re.fullmatch(r'[a-z0-9-]+/1[4-7]/[0-9]{1,6}/[0-9]{1,6}[.]jpg',name):
+                return self.send_error(404)
+            f=(ortho_dir/name).resolve()
+            if not f.is_relative_to(ortho_dir) or not f.is_file():
+                return self.send_error(404)
+            return self.sendbytes(f.read_bytes(),'image/jpeg','NAIP mosaic')
         if dof_dir and path.startswith('/data/dof/'):
             name=path[len('/data/dof/'):]
             if not re.fullmatch(r'(index|tiles/[a-f0-9]{64})[.]json',name):
@@ -126,7 +139,9 @@ class Files(SimpleHTTPRequestHandler):
             return self.sendbytes(b or blank,'image/jpeg' if b and b.startswith(b'\xff') else 'image/png',photo[1] if b else 'overview')
         if references.serve(self,path):return
         if path=='/library.json':
-            info=dict(planet=(world_dir/'world.mbtiles').is_file(),total=len(packs.grids) if unpacked else 1161,grids=len(packs.grids),charts=None if unpacked else 37,
+            manifest=ortho_dir/'index.json'
+            regions=json.loads(manifest.read_text()) if manifest.is_file() else {}
+            info=dict(orthos=list(regions.values()),planet=(world_dir/'world.mbtiles').is_file(),total=len(packs.grids) if unpacked else 1161,grids=len(packs.grids),charts=None if unpacked else 37,
                       pyramid=bool(packs.read('data/sectional/0/0/0.webp')))
             return self.sendbytes(json.dumps(info).encode(),'application/json','local')
         m=re.fullmatch(r'/xyz/(dem|sectional|imagery|osm)/(\d{1,2})/(\d{1,6})/(\d{1,6})',path)

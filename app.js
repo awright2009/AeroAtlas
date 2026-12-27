@@ -9,7 +9,7 @@ import {airspace} from './airspace.js?v=shelves2'
 import {references} from './references.js?v=pairs'
 import {culture,hasCulture,closedSites} from './cultural.js?v=pairs'
 import {planner} from './flight.js?v=svglog'
-import {detailed,rasterLevel,layers,style,demSource,tile,sample,offline,origin} from './tiles.js?v=world2'
+import {orthos,detailed,rasterLevel,layers,style,demSource,tile,sample,offline,origin} from './tiles.js?v=ortho1'
 const $=q=>document.querySelector(q), $$=q=>[...document.querySelectorAll(q)]
 const icon=(name,size=18)=>'<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">'+icons[name].map(([tag,attr])=>'<'+tag+' '+Object.entries(attr).map(([k,v])=>k+'="'+v+'"').join(' ')+'/>').join('')+'</svg>'
 const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
@@ -74,7 +74,7 @@ const minutes=h=>{if(!Number.isFinite(h))return '—';let t=Math.round(h*60);ret
 const bearing=n=>String(Math.round(n)%360).padStart(3,'0')+'°'
 const initialZoom=()=>Math.min(10.22,Math.max(7.5,Math.log2(Math.min((innerHeight-105)*.65*360*.775/.425,(innerWidth-(mobile()?70:420))*.78*360/.5)/512)))
 const start=()=>({center:pos(lookup.get('KDFW')),zoom:initialZoom(),pitch:0,bearing:0,padding:{left:0,top:0,right:0,bottom:0}})
-const map=new maplibregl.Map({container:'map',style,...start(),maxPitch:75,maxZoom:17,minZoom:0,attributionControl:false,dragRotate:false,pitchWithRotate:false,renderWorldCopies:true,canvasContextAttributes:{antialias:true}})
+const map=new maplibregl.Map({container:'map',style,...start(),maxPitch:75,maxZoom:19,minZoom:0,attributionControl:false,dragRotate:false,pitchWithRotate:false,renderWorldCopies:true,canvasContextAttributes:{antialias:true}})
 map.setPadding(start().padding)
 const showCulture=culture(map,closeCulture)
 const cultureHistory=[]
@@ -469,9 +469,10 @@ function visibility(){
   let on=true
   if(['imagery','sectional'].includes(layer.id))on=layer.id===mode
   if(layer.type==='symbol')on=labels
+  if(offline&&mode==='imagery'&&layer.type!=='symbol')on=['background','imagery'].includes(layer.id)
   if(mode==='cultural')on=['background','world','imagery'].includes(layer.id)
   if(layer.id==='earth')on=['imagery','cultural'].includes(mode)
-  if(['imageryHD','naipHD'].includes(layer.id))on=offline&&(mode==='imagery'||mode==='cultural')
+  if(layer.id.startsWith('ortho-')||['imageryHD','naipHD'].includes(layer.id))on=offline&&(mode==='imagery'||mode==='cultural')
   if(map.getLayer(layer.id))map.setLayoutProperty(layer.id,'visibility',on?'visible':'none')
  }
 }
@@ -522,6 +523,12 @@ function refreshDate(){
  const el=$('#photoDate')
  if(!el)return
  const {lat,lng}=map.getCenter()
+ const area=map.getZoom()>=14&&orthos.find(({bounds:[w,s,e,n]})=>lng>=w&&lng<e&&lat>s&&lat<=n)
+ if(area&&['imagery','cultural'].includes(mode)&&map.isSourceLoaded('ortho-'+area.id)){
+  dateKey=''
+  el.textContent='NAIP · '+area.date+' · '+area.resolution+' m'
+  return
+ }
  if(map.getZoom()<14.5||!detailed.has(tile(lat,lng,16).join('/'))){
   dateKey='';el.textContent=lng>=-126&&lng<=-66&&lat>=24&&lat<=50?'USGS · Dates vary':'Blue Marble · Overview';return
  }
