@@ -152,7 +152,7 @@ export function obstacles(map,esc){
      for(const [code,lon,lat,type,agl,msl,verified,light,h,v,count,city,state,country] of rows){
       if(hidden.has(bandOf(agl))||lat<b.getSouth()||lat>b.getNorth()||wrap(lon-west-180)+180>span)continue
       data.features.push({type:'Feature',geometry:{type:'Point',coordinates:[lon,lat]},
-       properties:{code,type,agl,msl,verified,light,h,v,count,city,state,country,
+       properties:{code,lat,lon,type,agl,msl,verified,light,h,v,count,city,state,country,
         symbol:symbolKey(type,agl,count,light,verified),
         label:(verified==='U'?'? ':'')+msl+'\n('+agl+')'}})
      }
@@ -188,14 +188,36 @@ export function obstacles(map,esc){
   if(!enabled||!index||!map.getLayer('dof-point'))return
   const f=map.queryRenderedFeatures(point,{layers:['dof-point','dof-height']})[0]
   if(!f)return
-  const p=f.properties,[lon,lat]=f.geometry.coordinates
+  // Keep FAA coordinates independent of the renderer's tile quantization.
+  const p=f.properties,{lat,lon}=p
+  const coords=Number(lat).toFixed(6)+', '+Number(lon).toFixed(6)
+  const query=encodeURIComponent(coords.replace(' ',''))
   const location=[p.city,p.state,p.country].filter(Boolean).join(', ')
-  return new maplibregl.Popup({offset:10,closeOnClick:false,focusAfterOpen:false}).setLngLat([lon,lat])
+  const popup=new maplibregl.Popup({offset:10,closeOnClick:false,focusAfterOpen:false}).setLngLat([lon,lat])
    .setHTML('<h2>'+esc(p.type)+' · '+esc(p.code)+'</h2><p>'+esc(location)+'</p>'+
+    '<p>Latitude, longitude<br><span data-position style="user-select:all;font-variant-numeric:tabular-nums">'+coords+'</span> <button type="button" data-copy>Copy</button></p>'+
+    '<p><a rel="noopener noreferrer" target="_blank" href="https://www.google.com/maps/search/?api=1&amp;query='+query+'">Google Maps</a> · '+
+    '<a rel="noopener noreferrer" target="_blank" href="https://maps.apple.com/?ll='+query+'&amp;q='+encodeURIComponent(p.code)+'">Apple Maps</a></p>'+
     '<p><strong>'+esc(p.msl)+' ft MSL · '+esc(p.agl)+' ft AGL</strong></p>'+
     '<p>'+esc(p.count)+' structure(s) · Lighting code '+esc(p.light)+'</p>'+
     '<p>'+(p.verified==='O'?'Verified':'Unverified — location and height uncertain')+' · Accuracy '+esc(p.h)+esc(p.v)+'</p>'+
     '<p class="caption">FAA DOF · '+esc(index.currency)+' · Static snapshot</p>').addTo(map)
+  const box=popup.getElement(),button=box.querySelector('[data-copy]')
+  button.onclick=async()=>{
+   try{
+    await navigator.clipboard.writeText(coords)
+    button.textContent='Copied'
+   }catch{
+    // Plain HTTP on the LAN may lack the Clipboard API.
+    const range=document.createRange(),selection=window.getSelection()
+    range.selectNodeContents(box.querySelector('[data-position]'))
+    selection.removeAllRanges()
+    selection.addRange(range)
+    button.textContent='Copy manually'
+    try{if(document.execCommand('copy'))button.textContent='Copied'}catch{}
+   }
+  }
+  return popup
  }
  return {install,pick,description,controls,band,get on(){return enabled},toggle(on){
   enabled=on
