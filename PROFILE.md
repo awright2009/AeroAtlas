@@ -33,3 +33,15 @@ Run node tools/test-phases.mjs for the distance and performance regressions.
 Use GPS fix to add a signed decimal latitude and longitude before a selected waypoint or at the end. Select any waypoint's coordinate and altitude row to enter its crossing altitude in feet MSL. Automatic restores normal behavior. A manual crossing at an airport treats it as an overflight. Keep airport endpoints automatic for takeoff and landing. For GPS endpoints, the planner uses sampled terrain when available.
 
 The first climb and final descent are automatic when elevations and performance are available. Intermediate fixes normally carry the preceding level. Explicit crossing heights define additional climbs or descents. An unreachable crossing keeps its target and reports the estimated height attainable at that fix. A subsequent leg starts from the estimated height. Clear empties the active plan and preserves saved routes. Version 4 route JSON stores the manual crossFt and resolved altitudeFtMSL separately so automatic values can be recomputed after import.
+
+## Local terrain detail
+
+Place the original geographic Copernicus GLO-30 COG files under terrain/ in the update directory (AEROATLAS_DOF_ROOT) alongside viewer/. The development overlay includes N27 E086, covering Lukla. Use the updated tools/world.py and tools/offline.py and restart the local service. Preserve the existing GLO-30 filenames. No external service is contacted during browsing.
+
+At high zoom the viewer uses shape-preserving cubic Hermite interpolation in each grid direction. Lower zooms average the detailed elevations. The outer 0.035 degree border of a local patch blends into ETOPO to avoid a cliff at the coverage limit. Terrain outside the fine coverage may be much coarser. Surface elevations include vegetation and buildings and are not surveyed runway elevations. Run python tools/test-terrain.py with NumPy and rasterio to check continuity and sample preservation.
+
+[Copernicus GLO-30 source](https://registry.opendata.aws/copernicus-dem/) and [licence](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM).
+
+© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+
+Rendered terrain produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.

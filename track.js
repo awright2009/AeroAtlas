@@ -1,5 +1,5 @@
 import {applyPhases} from './phases.js?v=wp2'
-import {vertical} from './vertical.js?v=wp2'
+import {vertical} from './vertical.js?v=lukla2'
 import {profile,crossings,conflicts,avoid} from './profile.js?v=toc'
 
 // A 2D canvas follows MapLibre's custom-layer camera. Altitude is MSL, so it

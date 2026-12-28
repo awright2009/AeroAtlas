@@ -60,10 +60,11 @@ def high(z,x,y):
     rgb=np.stack((v>>16,v>>8,v),axis=2).astype('uint8')
     bad=np.isnan(h)
     if bad.any():
-        with Image.open(io.BytesIO(world.overview(world_dir,parent,z,x,y)[0])) as im:rgb[bad]=np.asarray(im.convert('RGB'))[bad]
+        with Image.open(io.BytesIO(world.overview(world_dir,parent,z,x,y,terrain_dir)[0])) as im:rgb[bad]=np.asarray(im.convert('RGB'))[bad]
     return png(Image.fromarray(rgb)),('mixed' if bad.any() else '3DEP')
 blank=png(Image.new('RGBA',(256,256)))
 overlay=os.environ.get('AEROATLAS_DOF_ROOT')
+terrain_dir=Path(overlay)/'terrain' if overlay else world_dir.parent/'terrain'
 dof_dir=(Path(overlay)/'viewer/data/dof').resolve() if overlay else None
 ortho_dir=((Path(overlay)/'viewer' if overlay else packs.viewer if unpacked else site)/'data/ortho').resolve()
 class Files(SimpleHTTPRequestHandler):
@@ -177,7 +178,7 @@ class Files(SimpleHTTPRequestHandler):
                 try:
                     if z<10:raise FileNotFoundError()
                     b,src=high(z,x,y)
-                except FileNotFoundError:b,src=world.overview(world_dir,parent,z,x,y)
+                except FileNotFoundError:b,src=world.overview(world_dir,parent,z,x,y,terrain_dir)
             else:
                 try:b=parent(kind,z,x,y)
                 except FileNotFoundError:b=blank

@@ -1,3 +1,4 @@
+import {tangent} from './relief.js?v=cubic'
 import {applyPhases} from './phases.js?v=wp2'
 import {crossings,profile} from './profile.js?v=toc'
 
@@ -53,7 +54,7 @@ export function vertical(nav,spaces,sample){
    for(let j=0;j<=n;j++){
     if(epoch!==id)return
     const {lat,lon}=point(leg,path,j/n)
-    const m=await sample(lat,lon,8).catch(()=>null)
+    const m=await sample(lat,lon,path.nm<60?10:8).catch(()=>null)
     if(!Number.isFinite(m)){missing++;pts.push(null)}
     else pts.push([offset[i]+path.nm*j/n,m/.3048])
    }
@@ -116,14 +117,17 @@ export function vertical(nav,spaces,sample){
   }
   for(const pts of ground){
    let path='',start,last
-   for(const p of [...pts,null]){
+   for(const [k,p] of [...pts,null].entries()){
     if(!p){
      if(path)svg+='<path fill="#708e63" d="'+path+'L'+last+' '+bottom+'H'+start+'Z"/>'
      path='';continue
     }
     last=x(p[0])
-    if(!path)start=last
-    path+=(path?'L':'M')+last+' '+y(p[1])
+    if(!path){start=last;path='M'+last+' '+y(p[1]);continue}
+    const prev=pts[k-1],u=x(prev[0]),v=y(prev[1]),end=y(p[1]),dx=(last-u)/3
+    const m=pts[k-2]?tangent(v-y(pts[k-2][1]),end-v):0
+    const n=pts[k+1]?tangent(end-v,y(pts[k+1][1])-end):0
+    path+='C'+(u+dx)+' '+(v+m/3)+' '+(last-dx)+' '+(end-n/3)+' '+last+' '+end
    }
   }
   const step=[.1,.25,.5,1,2,5,10,20,50,100,200,500,1000,2000].find(n=>n*scale.perNM>=90)||5000

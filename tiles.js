@@ -1,5 +1,5 @@
 import {base as dataBase,getData} from './endpoints.js'
-import {render} from './relief.js'
+import {render,cubic} from './relief.js?v=cubic'
 const base=dataBase
 export const layers=(await (await getData('data/tiles.json')).json()).layers
 const warm=new Map(),origins=new Map()
@@ -62,7 +62,25 @@ export async function sample(lat,lon,z){
  const {h,source}=await dem(level,x,y)
  if(source==='unavailable')return null
  const n=2**level, u=(lon+180)/360*n,v=(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)*.5*n
- return h[Math.min(255,Math.floor((v-y)*256))*256+Math.min(255,Math.floor((u-x)*256))]
+ // Heights are pixel centered. Use the adjoining tile for boundary stencils.
+ const a=(u-x)*256-.5,b=(v-y)*256-.5,i=Math.floor(a),j=Math.floor(b)
+ const window=new Map([[0,h]])
+ for(let ty=Math.floor((j-1)/256);ty<=Math.floor((j+2)/256);ty++){
+  for(let tx=Math.floor((i-1)/256);tx<=Math.floor((i+2)/256);tx++){
+   if(!tx&&!ty)continue
+   const xx=(x+tx+n)%n,yy=y+ty
+   if(yy<0||yy>=n||!cached(layers.dem,level,xx,yy))continue
+   const tile=await dem(level,xx,yy).catch(()=>null)
+   if(tile&&tile.source!=='unavailable')window.set(ty*3+tx,tile.h)
+  }
+ }
+ const read=(x,y)=>{
+  const data=window.get(Math.floor(y/256)*3+Math.floor(x/256))
+  if(data)return data[(y&255)*256+(x&255)]
+  return h[256*Math.max(0,Math.min(y,255))+Math.max(0,Math.min(x,255))]
+ }
+ const row=y=>cubic(read(i-1,y),read(i,y),read(i+1,y),read(i+2,y),a-i)
+ return cubic(row(j-1),row(j),row(j+1),row(j+2),b-j)
 }
 // Restore local contrast lost when the chart pyramid was reduced. Keep alpha intact.
 async function chartDetail(buf,signal){
