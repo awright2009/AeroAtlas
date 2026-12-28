@@ -63,6 +63,8 @@ export class Traffic {
    const east=(x-1)*(f[5]&4?-1:1),north=(y-1)*(f[7]&128?-1:1)
    t.kt=x&&y?Math.round(Math.hypot(east,north)*(sub===2?4:1)):null
    t.track=t.kt?mod(Math.atan2(east,north)*180/Math.PI,360):null
+   const rate=((f[8]&7)<<6)|(f[9]>>2)
+   t.fpm=rate?(rate-1)*64*(f[8]&8?-1:1):null
    t.velocity=time
   }else return true
   t.seen=time
@@ -77,7 +79,7 @@ export class Traffic {
    const item={id,name,seen,emitter:t.emitter}
    if(now-t.fix<15000)Object.assign(item,{pos:t.pos,fix:t.fix})
    if(now-t.altTime<15000)item.ft=t.ft
-   if(now-t.velocity<15000)Object.assign(item,{kt:t.kt,track:t.track})
+   if(now-t.velocity<15000)Object.assign(item,{kt:t.kt,track:t.track,fpm:t.fpm})
    list.push(item)
   }
   return list

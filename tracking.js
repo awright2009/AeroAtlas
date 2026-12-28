@@ -1,0 +1,133 @@
+// This index is identical for every receiver. Never send an observed address in a URL.
+let index,asOf
+export async function loadRegister(){
+ if(index)return
+ const m=await import('./vendor/aircraft-register.js')
+ const bytes=Uint8Array.from(atob(m.default),c=>c.charCodeAt(0))
+ const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
+ index='\n'+await new Response(stream).text()+'\n'
+ asOf=m.asOf
+}
+export function registration(id){
+ if(!index)return
+ const start=index.indexOf('\n'+id+'\t')
+ if(start<0)return
+ const [tail,model,year]=index.slice(start+8,index.indexOf('\n',start+1)).split('\t')
+ return {tail,model,year,asOf}
+}
+
+export function record(histories,t){
+ let h=histories.get(t.id)
+ if(!h){
+  h={first:t.seen,points:[]}
+  histories.set(t.id,h)
+ }
+ h.current=t
+ if(t.pos&&h.points.at(-1)?.time!==t.fix)h.points.push({time:t.fix,pos:t.pos})
+ return h
+}
+
+const utc=time=>new Date(performance.timeOrigin+time).toISOString().slice(11,19)
+const number=(v,units)=>v==null?'—':v.toLocaleString('en-US')+' '+units
+
+export function inspector(map,box,open){
+ const histories=new Map()
+ const card=document.createElement('section')
+ card.className='rxCard'
+ card.hidden=true
+ card.innerHTML=`<button class="rxBack">‹ All aircraft</button>
+ <h3></h3><p></p><dl></dl><small></small>`
+ const list=box.querySelector('.rxList')
+ list.before(card)
+ const canvas=document.createElement('canvas')
+ canvas.className='rxTrail'
+ canvas.setAttribute('aria-hidden','true')
+ const ctx=canvas.getContext('2d')
+ let selected,reg,loading
+ function draw(){
+  const points=histories.get(selected)?.points
+  if(!points)return
+  const w=map.getCanvas().clientWidth,h=map.getCanvas().clientHeight
+  const scale=Math.min(devicePixelRatio,2)
+  if(canvas.width!==Math.round(w*scale)||canvas.height!==Math.round(h*scale)){
+   canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale)
+  }
+  ctx.setTransform(scale,0,0,scale,0,0)
+  ctx.clearRect(0,0,w,h)
+  ctx.beginPath()
+  let last,prev
+  for(const p of points){
+   const xy=map.project(p.pos)
+   if(!last||p.time-last.time>=15000||Math.abs(p.pos[0]-last.pos[0])>180)ctx.moveTo(xy.x,xy.y)
+   else ctx.lineTo(xy.x,xy.y)
+   last=p;prev=xy
+  }
+  ctx.lineJoin=ctx.lineCap='round'
+  ctx.strokeStyle='#08233c';ctx.lineWidth=5;ctx.stroke()
+  ctx.strokeStyle='#ffcc56';ctx.lineWidth=2.5;ctx.stroke()
+  if(prev){
+   ctx.beginPath();ctx.arc(prev.x,prev.y,4,0,Math.PI*2)
+   ctx.fillStyle='#ffcc56';ctx.fill()
+  }
+ }
+ function refresh(){
+  const h=histories.get(selected)
+  if(!h)return
+  const t=h.current,last=h.points.at(-1),now=performance.now()
+  const fresh=now-t.seen<15000
+  card.querySelector('h3').textContent=[reg?.tail,t.name!==reg?.tail?t.name:''].filter(Boolean).join(' · ')||t.id
+  card.querySelector('p').textContent=reg?[reg.year,reg.model||h.kind].filter(Boolean).join(' '):loading?'Reading local registry…':h.kind
+  const rows=[
+   ['Registration',reg?.tail||(loading?'…':'Unavailable')],
+   ['Callsign',t.name||'—'],['ICAO hex',t.id],
+   ['Pressure altitude',number(fresh?t.ft:null,'ft')],
+   ['Ground speed',number(fresh?t.kt:null,'kt')],
+   ['True track',fresh&&t.track!=null?(Math.round(t.track)%360)+'°':'—'],
+   ['Vertical rate',number(fresh?t.fpm:null,'ft/min')],
+   [last&&now-last.time<15000?'Lat / lon':'Last lat / lon',last?last.pos.slice().reverse().map(n=>n.toFixed(5)).join(', '):'—'],
+   ['First heard',utc(h.first)+' UTC'],['Last heard',utc(t.seen)+' UTC'],
+   ['Track points',String(h.points.length)]
+  ]
+  const dl=card.querySelector('dl')
+  dl.replaceChildren()
+  for(const [key,value] of rows){
+   const dt=document.createElement('dt'),dd=document.createElement('dd')
+   dt.textContent=key;dd.textContent=value
+   dl.append(dt,dd)
+  }
+  card.querySelector('small').textContent=(reg?'FAA registry '+reg.asOf+' · ':'')+
+   (!last?'Waiting for a position':now-last.time>=15000?'Last known trail · No current fix':'Gold trail · Current session')
+  draw()
+ }
+ function select(id){
+  if(!histories.has(id))return
+  open()
+  selected=id
+  list.hidden=true
+  card.hidden=false
+  reg=registration(id)
+  loading=!index
+  if(loading)loadRegister().catch(()=>{}).finally(()=>{
+   if(selected===id){loading=false;reg=registration(id);refresh()}
+  })
+  if(!canvas.isConnected){
+   map.getCanvas().after(canvas)
+   map.on('move',draw);map.on('resize',draw)
+  }
+  refresh()
+ }
+ function dismiss(){
+  if(!selected)return
+  selected=reg=null
+  map.off('move',draw);map.off('resize',draw)
+  canvas.remove()
+  canvas.width=0
+  card.querySelector('dl').replaceChildren()
+  for(const node of card.querySelectorAll('h3,p,small'))node.textContent=''
+  card.hidden=true
+  list.hidden=false
+ }
+ card.querySelector('button').onclick=dismiss
+ return {select,refresh,dismiss,add(t,kind){record(histories,t).kind=kind},
+  clear(){dismiss();histories.clear()}}
+}

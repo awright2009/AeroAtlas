@@ -1,4 +1,4 @@
-import { localTraffic } from './traffic.js?v=2'
+import { localTraffic } from './traffic.js?v=3'
 import {obstacles} from './obstacles.js?v=coords'
 import {installGlobe} from './globe.js'
 import {patterns} from './patterns.js?v=wp2'
@@ -515,11 +515,12 @@ const check=(id,label,on)=>'<label class="row">'+label+'<input type="checkbox" i
 const spaces=airspace(map,check,esc,toast)
 const plates=procedures(map,esc,closePop,()=>{panel('');plan(false)},toast)
 const airborne=track(map,nav,spaces,sample,lookup,render,()=>({three:is3d,visible:flightOn,scale:mode==='cultural'?1:exag}))
-const radio=localTraffic(map,$('#traffic'))
+const radio=localTraffic(map,$('#traffic'),()=>{if(panelName!=='traffic')panel('traffic');picker.scrollTop=0})
 $('#traffic').onclick=()=>panel(panelName==='traffic'?'':'traffic')
 const picker=$('#panel')
 function panel(kind){
  $('#traffic').setAttribute('aria-expanded',String(kind==='traffic'))
+ if(kind!=='traffic')radio.dismiss()
  panelName=kind;picker.hidden=!kind;$('#maps').classList.toggle('on',kind==='layers');$('#settings').classList.toggle('on',kind==='settings')
  if(!kind)return
  plates.clear()

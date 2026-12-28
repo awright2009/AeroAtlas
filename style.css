@@ -122,14 +122,26 @@ footer{height:35px;color:#d6e5fb;gap:18px;padding:0 22px;font-size:11.5px;font-w
 .receiver .usb:disabled{opacity:.55}
 .rxCount{font-weight:650;margin:8px 0}
 .rxList{max-height:35vh;overflow:auto;font-size:12px;font-variant-numeric:tabular-nums}
-.rxList div{border-top:1px solid var(--line);padding:7px 0}
+.rxList button{border-top:1px solid var(--line);padding:7px 0}
 .receiver p:last-child{font-size:12px;margin:12px 0 0}
-.rxTarget{pointer-events:none;z-index:2;color:#71ffdd;text-shadow:0 1px 3px #000}
+.rxTarget{pointer-events:auto;cursor:pointer;z-index:2;color:#71ffdd;text-shadow:0 1px 3px #000}
 .rxTarget b{display:block;width:34px;height:34px;filter:drop-shadow(0 1px 2px #071c32aa)}
 .rxTarget span{position:absolute;left:39px;top:0;background:#10243ee8;color:white;white-space:pre;font:600 11px/14px system-ui;padding:3px 5px;border-radius:5px}
 @media(max-width:1100px){#traffic span{display:none}}
 @media print{.rxTarget,.receiver{display:none}}
 
 .rxTarget svg{width:100%;height:100%;display:block}
-.rxList div{display:flex;align-items:center;gap:8px}
+.rxList button{display:flex;align-items:center;gap:8px}
 .rxList svg{flex:none;width:26px;height:26px;color:#67edd5}
+
+.rxList button{width:100%;text-align:left;justify-content:flex-start;white-space:normal;font-size:12px}
+.rxList button:hover,.rxList button:focus-visible{background:#ebf5ff}
+.rxTarget:is(:hover,:focus-visible){color:#ffcc56;z-index:3}
+.rxTrail{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.rxCard{border-top:1px solid var(--line);padding:8px 0}
+.rxCard h3{font-size:18px;margin:8px 0 0;color:#132b46}
+.rxCard dl{display:grid;grid-template-columns:auto 1fr;gap:5px;margin:8px 0;font-size:12px}
+.rxCard dt,.rxCard small{color:#536882}
+.rxCard dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.rxBack{color:#115cbc;font-size:13px;font-weight:600}
+@media print{.rxTrail{display:none}}

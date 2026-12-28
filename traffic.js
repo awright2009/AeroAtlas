@@ -1,6 +1,7 @@
+import {inspector} from './tracking.js'
 import {aircraftType,silhouette,typeName} from './aircraft.js'
 // Explicit, tab-local reception. No location permission, persistence or traffic service.
-export function localTraffic(map,button){
+export function localTraffic(map,button,open){
  const box=document.createElement('div')
  box.className='receiver'
  box.innerHTML=`<strong>RTL-SDR · 1090 MHz</strong>
@@ -12,6 +13,8 @@ export function localTraffic(map,button){
  const connect=box.querySelector('.usb'),status=box.querySelector('.rxStatus')
  const count=box.querySelector('.rxCount'),list=box.querySelector('.rxList')
  const markers=new Map()
+ const details=inspector(map,box,open)
+ box.dismiss=details.dismiss
  const available=isSecureContext&&navigator.usb&&window.Worker
  connect.disabled=!available
  status.textContent=available?'Disconnected. Choose one USB receiver to begin.':
@@ -31,7 +34,9 @@ export function localTraffic(map,button){
    const label=t.name||t.id
    const info=[t.ft!=null?t.ft.toLocaleString('en-US')+' ft':'',t.kt!=null?t.kt+' kt':''].filter(Boolean).join(' · ')
    const placed=t.pos&&now-t.fix<15000
-   const row=document.createElement('div')
+   details.add(t,typeName(key))
+   const row=document.createElement('button')
+   row.onclick=()=>details.select(t.id)
    row.innerHTML=silhouette(key)
    row.append([label,t.name?t.id:'',typeName(key),info,placed?'':'No fix'].filter(Boolean).join(' · '))
    list.append(row)
@@ -41,6 +46,10 @@ export function localTraffic(map,button){
    if(!marker){
     const el=document.createElement('div')
     el.className='rxTarget'
+    el.setAttribute('role','button')
+    el.tabIndex=0
+    el.onclick=e=>{e.stopPropagation();details.select(t.id)}
+    el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el.click()}}
     el.innerHTML='<b></b><span></span>'
     marker=new maplibregl.Marker({element:el}).setLngLat(t.pos).addTo(map)
     markers.set(t.id,marker)
@@ -51,11 +60,13 @@ export function localTraffic(map,button){
     el.dataset.type=key
     el.firstChild.innerHTML=silhouette(key)
    }
+   el.setAttribute('aria-label','Show aircraft '+label)
    el.dataset.track=t.track??''
    orient(el)
    el.lastChild.textContent=label+(t.track==null?' · TRK ?':'')+(info?'\n'+info:'')
   }
   for(const [id,m] of markers)if(!visible.has(id)){m.remove();markers.delete(id)}
+  details.refresh()
   count.textContent=frames==null?'':frames+' frames · '+list.childElementCount+' aircraft · '+visible.size+' plotted'
  }
  async function stop(s,message){
@@ -66,6 +77,7 @@ export function localTraffic(map,button){
   s.resume?.()
   button.classList.remove('receiving')
   connect.disabled=true
+  details.clear()
   render([])
   status.textContent=message
   try{await s.device?.close()}catch{}
@@ -100,7 +112,7 @@ export function localTraffic(map,button){
    await radio.setGain(40)
    await radio.resetBuffer()
    if(session!==s)return
-   const worker=s.worker=new Worker(new URL('./adsb-worker.js?v=2',import.meta.url),{type:'module'})
+   const worker=s.worker=new Worker(new URL('./adsb-worker.js?v=3',import.meta.url),{type:'module'})
    worker.onerror=()=>stop(s,'Decoder stopped. Reload and try again.')
    worker.onmessage=({data})=>{
     if(session!==s)return

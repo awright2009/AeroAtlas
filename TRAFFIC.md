@@ -21,6 +21,12 @@ Run `node tools/test-adsb.mjs` for synthetic IQ and reference frame tests. The W
 
 ## Aircraft symbols
 
-A single static index ships with the viewer. The tab loads the same file on connection regardless of the aircraft heard. The [FAA registry](https://www.faa.gov/licenses_certificates/aircraft_certification/aircraft_registry/releasable_aircraft_download) supplies the US Mode S address, aircraft type and engine class. Refresh it with `python tools/build-aircraft-types.py ReleasableAircraft.zip`. Only the four-bit symbol classes are packaged. Turboprops use propeller silhouettes. A multi-engine symbol represents two or more engines. These are category illustrations, not model identifications.
+A static symbol index ships with the viewer. The tab loads the same file on connection regardless of the aircraft heard. The [FAA registry](https://www.faa.gov/licenses_certificates/aircraft_certification/aircraft_registry/releasable_aircraft_download) supplies the US Mode S address, aircraft type and engine class. Refresh it with `python tools/build-aircraft-types.py ReleasableAircraft.zip`. The symbol lookup uses four bits per address. A separate compressed registration index contains only hex address, N-number, model and year. Turboprops use propeller silhouettes. A multi-engine symbol represents two or more engines. These are category illustrations, not model identifications.
 
 For unlisted addresses, [ADS-B emitter categories](https://mode-s.org/1090mhz/content/ads-b/2-identification.html) provide limited information such as light, large, rotorcraft or glider. An ordinary airplane represents unknown types. Registration changes, incorrect broadcasts and temporary addresses can lead to missing or incorrect symbols.
+
+## Inspecting a target
+
+Select an aircraft or a receiver list row. The gold line shows positions observed by this tab during this connection, sampled at most twice per second. Gaps of 15 seconds or longer start new segments. Closing details hides the trail. History remains in memory across temporary signal losses until disconnection, unplugging or page unload. Matching uses the reported ICAO address, which can change or be reused.
+
+The aircraft panel reads a single static FAA index on first selection. This is the same file for every aircraft, with no per-target requests. Unknown registrations remain unavailable. Model names and year come from the registry. Callsign, vertical rate, track, pressure altitude and ground speed come from radio messages. UTC times are based on this computer's clock. Last-known coordinates and tracks can be stale.
