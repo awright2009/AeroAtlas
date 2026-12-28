@@ -1,5 +1,9 @@
 # AeroAtlas
 
+## v0.2.0
+
+This release adds [local WebUSB ADS-B traffic and aircraft trails](TRAFFIC.md), [flight profiles and terrain detail](PROFILE.md) and [FAA obstacles](DOF.md). For the merged Expansion library, see [Mac mini deployment](MAC-APACHE.md) and [split Apache setup](DEPLOY.md).
+
 A local 2D and 3D globe viewer with detailed US coverage, a VFR planning worksheet, airport search and experimental airport models. **For development only. Never use it for navigation, flight decisions or taxi guidance.** Charts are a fixed October 29, 2026 snapshot. Data can be incomplete, out of date or misaligned.
 
 ## Apache and unpacked libraries

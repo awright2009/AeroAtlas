@@ -2,7 +2,9 @@
 
 Development preview. The charts and airport references are snapshots. Do not use for navigation.
 
-The transfer has two sibling folders. Keep the library at `/Volumes/Expansion/AeroAtlas` and the matching ZIPs in `/Volumes/Expansion/AeroAtlas-Release-v0.1.0`. Adjust the volume path if Finder mounts it under another name. Keep the library outside Apache's document root. The Windows launcher and bundled Windows Python packages in `geo` are only for Windows.
+The transfer has two sibling folders. Keep the library at `/Volumes/Expansion/AeroAtlas` and the matching ZIPs in `/Volumes/Expansion/AeroAtlas-Release-v0.2.0`. Adjust the volume path if Finder mounts it under another name. Keep the library outside Apache's document root. The Windows launcher and bundled Windows Python packages in `geo` are only for Windows.
+
+The v0.2.0 data additions are already merged into the library. DATA-SHA256SUMS covers only those additions. Use the new source ZIP for the server and the matching Apache web bundle for the website. The original Windows launcher belongs to the earlier release. The ADS-B receiver needs desktop Chrome or Edge on loopback or HTTPS and a receiver attached to the browsing computer. See TRAFFIC.md for details.
 
 ## Run the data service
 
@@ -10,13 +12,15 @@ Use a native arm64 Python 3.12 installation and a regular user with read access 
 
 ```sh
 set -e
-cd "/Volumes/Expansion/AeroAtlas-Release-v0.1.0"
+cd "/Volumes/Expansion/AeroAtlas-Release-v0.2.0"
 shasum -a 256 -c SHA256SUMS
+(cd "/Volumes/Expansion/AeroAtlas" && shasum -a 256 -c ../AeroAtlas-Release-v0.2.0/DATA-SHA256SUMS)
 mkdir -p "$HOME/AeroAtlas"
-unzip -n AeroAtlas-source-v0.1.0.zip -d "$HOME/AeroAtlas"
-cd "$HOME/AeroAtlas/AeroAtlas-0.1.0"
+unzip -n AeroAtlas-source-v0.2.0.zip -d "$HOME/AeroAtlas"
+cd "$HOME/AeroAtlas/AeroAtlas-0.2.0"
 python3.12 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
+unset AEROATLAS_DOF_ROOT
 export AEROATLAS_ROOT="/Volumes/Expansion/AeroAtlas"
 test -s "$AEROATLAS_ROOT/data/world.mbtiles"
 test -s "$AEROATLAS_ROOT/viewer/data/globe/world/0.jpg"

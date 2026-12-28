@@ -2,14 +2,15 @@
 
 ## Copy the library
 
-Use the unpacked library root as the source. Copy these four trees to a single directory on the data machine, preserving the relative paths and filename case.
+Use the unpacked library root as the source. Copy these five trees to a single directory on the data machine, preserving the relative paths and filename case.
 
 | Relative path | Contents |
 | --- | --- |
 | data/ | DEM overview, sectionals, base imagery and cached NAIP photos and dates |
 | 3dep/ | One-arc-second elevation grids and index |
 | references/ | FAA Chart Supplement ZIP, d-TPP index and cycle PDF folder |
-| viewer/data/ | Airport list, cultural features, airspace, fonts, map vectors and tile manifest |
+| viewer/data/ | Airport list, cultural features, airspace, fonts, map vectors, obstacle files, local orthophotos and tile manifest |
+| terrain/ | Local high-resolution elevation grids and attribution |
 
 Keep both data directories separate. Skip sources, geo, AeroAtlas-Data, logs and the rest of viewer. Keep the library outside the web root. The source checkout can be updated independently. The service account needs read access and write access to data/imagery and data/naip for caching. Preserve at least 2 GiB free for cache writes.
 
