@@ -1,3 +1,4 @@
+import { localTraffic } from './traffic.js'
 import {obstacles} from './obstacles.js?v=coords'
 import {installGlobe} from './globe.js'
 import {patterns} from './patterns.js?v=wp2'
@@ -514,14 +515,17 @@ const check=(id,label,on)=>'<label class="row">'+label+'<input type="checkbox" i
 const spaces=airspace(map,check,esc,toast)
 const plates=procedures(map,esc,closePop,()=>{panel('');plan(false)},toast)
 const airborne=track(map,nav,spaces,sample,lookup,render,()=>({three:is3d,visible:flightOn,scale:mode==='cultural'?1:exag}))
+const radio=localTraffic(map,$('#traffic'))
+$('#traffic').onclick=()=>panel(panelName==='traffic'?'':'traffic')
 const picker=$('#panel')
 function panel(kind){
+ $('#traffic').setAttribute('aria-expanded',String(kind==='traffic'))
  panelName=kind;picker.hidden=!kind;$('#maps').classList.toggle('on',kind==='layers');$('#settings').classList.toggle('on',kind==='settings')
  if(!kind)return
  plates.clear()
  if(mobile())plan(false)
  closePop()
- const title={settings:'Settings',layers:'Map layers',files:'Saved routes'}[kind]
+ const title={traffic:'ADS-B traffic',settings:'Settings',layers:'Map layers',files:'Saved routes'}[kind]
  let b='<div class="title"><h2>'+title+'</h2><button id="exitPanel" aria-label="Close panel">'+icon('X')+'</button></div>'
  if(kind==='layers')b+='<div style="display:flex;gap:6px;margin:8px 0">'+['World','Alaska','Hawaii'].map(name=>'<button class="outlined" data-area="'+name+'">'+name+'</button>').join('')+'</div>'
  if(kind==='layers')b+=['terrain','imagery','sectional','cultural'].map((m,i)=>'<button data-base="'+m+'" class="item '+(mode===m?'active':'')+'">'+icon(['Mountain','Satellite','Map','Grid2x2'][i])+'<div class="body"><strong>'+['Terrain','Satellite','FAA sectional','Cultural'][i]+'</strong><small>'+['Elevation, roads and water','Blue Marble · Stored USGS and NAIP imagery',offline?'US incl. AK and HI · 29 Oct 2026':'Dallas–Fort Worth · 29 Oct 2026','Airfields · Roofs, taxiways and diagrams'][i]+'</small></div>'+(mode===m?icon('Check'):'')+'</button>').join('')+spaces.controls()+check('air','Airport markers',airOn)+check(navaids.id,navaids.label,navaids.on)+check(rnav.id,rnav.label,rnav.on)+check('obstacles','FAA obstacles',dof.on)+dof.controls()+'<p class="caption" id="dofNote">'+esc(dof.description())+'</p>'+check('retired','Show closed airports',closedOn)+check('grass','Show grass strips',grassOn)+check('private','Include private fields',privateOn)+check('flight','Flight path',flightOn)+check('names','Place names',labels)+check('lines','Latitude / longitude grid',grid)+'<p class="caption">The FAA edition is fixed. Check for gaps along sheet edges. Airport symbols and route lines are independent overlays.</p>'
@@ -529,6 +533,7 @@ function panel(kind){
  if(kind==='files')b+=saved.map((s,i)=>'<div class="row"><button class="item" data-open="'+i+'"><div class="body"><strong>'+esc(s.title)+'</strong><small>'+(Number.isFinite(s.distance)?s.distance:total(s.waypoints)).toFixed(1)+' NM</small></div></button><button class="tiny" data-delete="'+i+'" aria-label="Delete route">'+icon('Trash2',16)+'</button></div>').join('')+(!saved.length?'<p class="empty">No routes saved in this browser.</p>':'')+menuBtn('load','Upload','Import route')+menuBtn('home','Mountain','Lake Tahoe example')+menuBtn('dfw','Map','Dallas–Fort Worth example')
  if(offline&&kind==='layers')b+='<p id="capacity" class="caption">Checking local coverage…</p>'
  picker.innerHTML=b
+ if(kind==='traffic')picker.append(radio)
  if(offline&&kind==='layers')getData('library.json',{cache:'no-store'}).then(r=>r.json()).then(info=>{
    const el=$('#capacity')
    if(el)el.textContent=(info.charts==null?'':info.charts+' FAA sheets · ')+(info.pyramid?'Overview ready':'Building overview')+' · '+info.grids+' / '+info.total+' one-arc-second grids on disk. Overview terrain fills missing areas. '+(info.planet?'World streets ready.':'World overview · local streets where available.')

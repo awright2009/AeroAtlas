@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict'
+import {Traffic,Demodulator} from '../adsb.js'
+const hex=s=>Uint8Array.from(Buffer.from(s,'hex'))
+const even=hex('8D40621D58C382D690C8AC2863A7'),odd=hex('8D40621D58C386435CC412692AD6')
+const traffic=new Traffic()
+assert(traffic.accept(odd,0))
+assert(!traffic.snapshot(1)[0].pos)
+assert(traffic.accept(even,1000))
+const [t]=traffic.snapshot(1000)
+assert.equal(t.ft,38000)
+assert(Math.abs(t.pos[0]-3.919373)<.00001&&Math.abs(t.pos[1]-52.257202)<.00001)
+assert(!traffic.snapshot(16000)[0].pos)
+assert(!traffic.snapshot(61000).length)
+traffic.accept(odd,70000)
+traffic.accept(even,80000)
+assert(!traffic.snapshot(80000)[0].pos)
+assert(traffic.accept(hex('8D4840D6202CC371C32CE0576098'),80000))
+assert(traffic.accept(hex('8D485020994409940838175B284F'),80000))
+const [,callsign,velocity]=traffic.snapshot(80000)
+assert.equal(callsign.name,'KLM1023')
+assert.equal(velocity.kt,159)
+assert(Math.abs(velocity.track-182.88)<.02)
+const bad=even.slice()
+bad[7]^=1
+assert(!traffic.accept(bad,80000))
+
+// Synthetic 2 MS/s unsigned IQ, deterministic noise and varying phase.
+function samples(f){
+ const bytes=new Uint8Array(480)
+ for(let k=0;k<240;k++){
+  const bit=(k-16)>>1
+  const high=k<16?[0,2,7,9].includes(k):((f[bit>>3]>>(7-(bit&7)))&1)!==(k&1)
+  const amp=high?82:3
+  bytes[2*k]=127+Math.cos(k)*amp+k%5
+  bytes[2*k+1]=127+Math.sin(k)*amp-k%3
+ }
+ return bytes
+}
+const data=new Uint8Array([...samples(bad),...samples(odd),...samples(even)])
+for(const size of [1,17,239,479,480,481,data.length]){
+ const d=new Demodulator(),rx=new Traffic()
+ for(let i=0;i<data.length;i+=size)d.push(data.subarray(i,i+size),f=>rx.accept(f,i))
+ assert.equal(rx.frames,2)
+ assert.deepEqual(rx.snapshot(data.length)[0].pos,t.pos)
+}
+console.log('ADS-B IQ, CRC, CPR, track, identity and expiry passed')

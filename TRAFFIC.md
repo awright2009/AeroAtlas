@@ -1,0 +1,20 @@
+# Local ADS-B receiver
+
+Open AeroAtlas in desktop Edge or Chrome on the computer with the receiver. Use [loopback](http://127.0.0.1/) or a trusted HTTPS site. An ordinary HTTP LAN address can display the map but cannot use WebUSB. See [WebUSB browser requirements](https://developer.mozilla.org/en-US/docs/Web/API/WebUSB_API).
+
+1. Attach a 1090 MHz antenna and a supported RTL2832U stick. Close other apps using it, including rtl_adsb.
+2. Select the radar icon in the header, then **Connect RTL-SDR**. Choose one receiver in the browser prompt. The filter accepts Realtek 0bda:2832 and 0bda:2838 with R820T family or R828D tuners. Windows needs a compatible USB driver such as WinUSB on interface 0. AeroAtlas does not install drivers.
+3. Check the valid frame count. Only aircraft with a recent global airborne position appear on the map. The list also shows aircraft with partial data. Pan to the reception area yourself. Diamonds mean unknown ground track. Arrows show ground track, speed is in knots, and altitude is pressure altitude in feet when available.
+4. Closing the panel keeps reception active and the radar button green. **Disconnect** clears the list, removes markers and releases USB. Leaving the page or unplugging also stops reception. The browser may remember device permission. Each new session still requires selection.
+
+## Scope and privacy
+
+The receiver runs in the current tab and a dedicated worker. It requests no geolocation. No samples, aircraft identifiers, coordinates or track history are written to storage, included in flight plans or sent to a server. There is no feed, lookup, forwarding or crowd sharing. The normal map still loads its configured resources. Only grant USB access to a trusted copy of the app.
+
+The receiver tunes 1090 MHz at 2 million complex samples per second and requests 40 dB gain. It checks direct DF17 frames with CRC, decodes identification, airborne barometric position (type codes 9–18 with Q-bit altitude when available) and ground velocity. Global CPR needs even and odd reports from the same address less than 10 seconds apart. Positions and motion expire after 15 seconds, aircraft after 60. Frame counts include other valid DF17 types. See [airborne position](https://mode-s.org/1090mhz/content/ads-b/3-airborne-position.html) and [velocity](https://mode-s.org/1090mhz/content/ads-b/5-airborne-velocity.html).
+
+Experimental reception only. Frames may be missed, erroneous or spoofed. No surface positions, 978 MHz UAT, MLAT, Stratux networking, HackRF or PlutoSDR support. Do not use for navigation or collision avoidance.
+
+## Implementation
+
+Run `node tools/test-adsb.mjs` for synthetic IQ and reference frame tests. The WebUSB driver modules in `vendor/rtl-*.js` come from [@jtarrio/webrtlsdr](https://github.com/jtarrio/webrtlsdr) 3.0.7 with local imports and source map comments removed. See [Apache 2.0 license](vendor/rtl-LICENSE.txt). No npm install or remote scripts are needed for reception.
