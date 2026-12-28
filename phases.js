@@ -27,13 +27,14 @@ export function bravoExit(a,b,target,records){
 
 // Propagate the descent constraint through overflight fixes. Pattern arrival
 // heights and departures bound independent en route sections.
-export function descentLimits(paths,list,destination){
+export function descentLimits(paths,list,destination,route=[]){
  const caps=[]
  let limit=destination
  for(let i=paths.length-1;i>=0;i--){
   const path=paths[i],gs=list[i].phase?.gs
   if(!(gs>0)||path.local){limit=null;continue}
   const start=path.shape?.[path.cruise],end=path.shape?.[path.cruise+1]
+  if(route[i+1]?.crossFt!=null)limit=route[i+1].crossFt
   if(end?.ft!=null)limit=end.ft
   if(limit==null)continue
   if(i<paths.length-1&&end?.ft==null)caps[i]=limit
@@ -47,12 +48,14 @@ export function phases({a,b,path,row,aircraft,previous,final,gs,records,climbGS,
  if(path.local||!(gs>0)||!path.nm)return
  const start=path.shape?.[path.cruise]??a,finish=path.shape?.[path.cruise+1]??b
  const offset=start.distance??0,nm=path.parts?.[path.cruise].nm??path.nm
- const target=row.alt??aircraft.alt,from=path.shape?start.ft??previous??target:previous??a.ft??target
- const required=path.shape?finish.ft:final?b.ft:null
+ const requested=row.alt??aircraft.alt
+ const from=path.shape?start.ft??previous??a.crossFt??requested:previous??a.crossFt??a.ft??requested
+ const target=b.crossFt!=null?Math.max(from,b.crossFt):requested
+ const required=b.crossFt??(path.shape?finish.ft:final?b.ft:null)
  const landing=required??cap
  const initial=row.initial,step=initial!=null&&initial<target
  const notes=[],events=[],points=[{d:0,ft:from}]
- const delta=(row.pa??target)-target
+ const delta=(row.pa??requested)-requested
  const poh=aircraft.type==='c172s'&&from+delta>=0&&target+delta<=12000
  const descent=gs/(60*500)
  let release=0,extraHours=0,climbFuel=0,climbNM=0,peak=from
@@ -92,7 +95,7 @@ export function phases({a,b,path,row,aircraft,previous,final,gs,records,climbGS,
    }
    ft+=rise;d+=distance;add(d,ft)
   }
-  if(points.length>before&&points.at(-2)?.ft<ft)event('TOC',d,ft)
+  if(points.length>before&&points.at(-2)?.ft<ft&&(ft>=goal-1e-6||d<nm-1e-6||required!=null))event('TOC',d,ft)
   return ft>=goal-1e-6
  }
  if(from>target){
@@ -113,7 +116,7 @@ export function phases({a,b,path,row,aircraft,previous,final,gs,records,climbGS,
   }
  }else advance(target,nm)
  const last=points.at(-1)
- if(last.ft<target-1)notes.push('Cannot reach '+target+' ft · peak '+Math.round(peak)+' ft')
+ if(last.ft<target-1&&b.crossFt==null&&(required!=null||last.d<nm-1e-6||row.alt!=null))notes.push('Cannot reach '+target+' ft · peak '+Math.round(peak)+' ft')
  if(landing!=null&&last.ft>landing){
   const tod=nm-(last.ft-landing)*descent
   if(tod<last.d-.001)notes.push('Insufficient descent distance')
@@ -136,8 +139,14 @@ export function phases({a,b,path,row,aircraft,previous,final,gs,records,climbGS,
  if(previous!=null&&offset===0&&landing!=null&&Math.abs(from-landing-nm/descent)<.01&&events[0]?.label==='TOD'&&events[0].d<.001){
   events[0].label='Descending'
  }
+ const actual=points.at(-1).ft
+ const missed=required!=null&&Math.abs(actual-required)>1
+ if(missed){
+  notes.splice(0,notes.length,...notes.filter(n=>!['Insufficient descent distance','Arrival altitude unreachable'].includes(n)))
+  notes.push('Unable to '+(actual<required?'climb':'descend')+' to '+required+' ft · estimated '+Math.round(actual)+' ft')
+ }
  const text=[...events.map(e=>e.label+' '+Math.round(e.ft)+' ft @ '+e.d.toFixed(1)+' NM'),...notes].join(' · ')
- return {height,events,notes,text,extraHours,climbFuel,climbNM,gs,end:points.at(-1).ft,
+ return {height,events,notes,text,missed,from,target,distance:path.nm,extraHours,climbFuel,climbNM,gs,end:points.at(-1).ft,
   source:poh?'172S POH · ISA climb':'500 fpm climb'}
 }
 
@@ -147,6 +156,7 @@ export function applyPhases(model,list){
   const phase=list[i]?.phase
   if(!phase)return
   leg.phase=phase
+  leg.alt=phase.target
   const part=leg.pieces?.[leg.cruise]??leg,at=part.at
   const begin=leg.pieces?part.a.distance:0,end=leg.pieces?part.b.distance:list[i].nm
   part.breakpoints=phase.events.map(e=>(e.d-begin)/(end-begin||1))

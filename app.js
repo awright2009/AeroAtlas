@@ -1,14 +1,14 @@
 import {obstacles} from './obstacles.js?v=coords'
 import {installGlobe} from './globe.js'
-import {patterns} from './patterns.js?v=turns'
-import {track} from './track.js?v=climb2'
+import {patterns} from './patterns.js?v=wp2'
+import {track} from './track.js?v=wp2'
 import {procedures} from './procedures.js'
 import {geometry,runways} from './runways.js?v=pairs'
 import {base as dataBase,getData} from './endpoints.js'
 import {airspace} from './airspace.js?v=shelves2'
 import {references} from './references.js?v=pairs'
 import {culture,hasCulture,closedSites} from './cultural.js?v=pairs'
-import {planner} from './flight.js?v=climb2'
+import {planner} from './flight.js?v=wp2'
 import {orthos,detailed,rasterLevel,layers,style,demSource,tile,sample,offline,origin} from './tiles.js?v=ortho1'
 const $=q=>document.querySelector(q), $$=q=>[...document.querySelectorAll(q)]
 const icon=(name,size=18)=>'<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">'+icons[name].map(([tag,attr])=>'<'+tag+' '+Object.entries(attr).map(([k,v])=>k+'="'+v+'"').join(' ')+'/>').join('')+'</svg>'
@@ -54,7 +54,7 @@ const pos=a=>[a.lon,a.lat]
 const dec=x=>x.toFixed(5)
 const coords=a=>dec(a.lat)+', '+dec(a.lon)
 const current=()=>{let {lat,lng}=map.getCenter().wrap();return {lat,lon:lng}}
-const byCodes=codes=>codes.map(id=>lookup.get(id))
+const byCodes=codes=>codes.map(id=>({...lookup.get(id)}))
 const tahoe=()=>byCodes(['KTRK','KCXP','KTVL'])
 const texas=()=>byCodes(['KFTW','KDTO','KADS'])
 const mobile=()=>innerWidth<=740
@@ -228,6 +228,21 @@ function draw(){
   const pins=new Map()
   route.forEach((a,i)=>pins.set(a.lat+'/'+a.lon,i))
   for(const i of pins.values())markers.push(marker(route[i],true,i))
+  if(!is3d){
+   const groups=[]
+   for(const event of airborne.events()){
+    const pt=map.project(pos(event))
+    const group=groups.find(g=>Math.abs(g.pt.x-pt.x)<60&&Math.abs(g.pt.y-pt.y)<27)
+    if(group)group.labels.add(event.label)
+    else groups.push({pt,event,labels:new Set([event.label])})
+   }
+   for(const {event,labels} of groups){
+    const el=document.createElement('div')
+    el.className='routeEvent'
+    el.textContent=[...labels].join(' / ')
+    markers.push(new maplibregl.Marker({element:el,anchor:'bottom',offset:[0,-12]}).setLngLat(pos(event)).addTo(map))
+   }
+  }
   if(!is3d)paths.forEach((l,i)=>{
    const points=l.shape||route.slice(i,i+2)
    // Place direction arrows on long straight runs, including downwind and
@@ -245,7 +260,21 @@ function draw(){
  }
  refreshMarkers()
 }
+// A map pin has no published airport elevation. Only endpoints need a
+// ground height. Intermediate GPS fixes are through fixes.
+const sampledEndpoints=new WeakSet()
+function groundAt(point){
+ if(!point||Number.isFinite(point.ft)||sampledEndpoints.has(point))return
+ sampledEndpoints.add(point)
+ sample(point.lat,point.lon,11).catch(()=>null).then(m=>{
+  if(Number.isFinite(m))point.ft=Math.round(m/.3048)
+  else point.noHeight=true
+  if(route.includes(point))render()
+ })
+}
 function render(sliding=false){
+ if(route.length){groundAt(route[0]);groundAt(route.at(-1))}
+ $('#clearPlan').disabled=!route.length
  const paths=planned(route),nm=paths.reduce((t,l)=>t+l.nm,0),calc=nav.result(),settings=nav.export()
  $('#stats').innerHTML='<div><label>'+icon('Route',15)+'Total distance</label><strong>'+nm.toFixed(1)+' <small>NM</small></strong></div><div title="Based on navigation log"><label>'+icon('Clock3',15)+'Est. time</label><strong>'+minutes(calc.hours).replace(' min',' <small>min</small>')+'</strong></div>'
  const box=$('#waypoints'),scroll=$('#planScroll').scrollTop
@@ -257,8 +286,24 @@ function render(sliding=false){
   box.querySelectorAll('.leg').forEach((el,i)=>el.innerHTML=legText(paths[i],i))
  }else box.innerHTML=route.map((a,i)=>{
   const l=i&&paths[i-1]
-  return (i?'<div class="leg">'+legText(l,i-1)+'</div><button class="legAlt" data-alt="'+(i-1)+'">'+(l.patternAltitude!=null?l.patternAltitude+' ft MSL · Circuit':(settings.legs[i-1].alt??settings.aircraft.alt)+' ft MSL · '+(settings.legs[i-1].alt==null?'Default':'Leg'))+'</button><div class="legCheck" data-screen="'+(i-1)+'"></div>':'')+'<div class="stop '+(!i?'first':i===route.length-1?'last':'')+'"><span class="dot"></span><button class="body" data-fly="'+i+'"><strong>'+esc(a.code)+'</strong><small>'+esc(a.name)+'</small></button><button class="tiny" data-remove="'+i+'" aria-label="Remove '+esc(a.code)+'">'+icon('X',16)+'</button></div>'+circuits.controls(a,i,route.length)
+  return (i?'<div class="leg">'+legText(l,i-1)+'</div><button class="legAlt" data-alt="'+(i-1)+'">'+(l.patternAltitude!=null?l.patternAltitude+' ft MSL · Circuit':(calc.list[i-1].phase?.target??settings.legs[i-1].alt??settings.aircraft.alt)+' ft MSL · '+(a.crossFt!=null?'Crossing':settings.legs[i-1].alt==null?'Auto':'Leg'))+'</button>'+eventsText(i-1)+'<div class="legCheck" data-screen="'+(i-1)+'"></div>':'')+'<div class="stop '+(!i?'first':i===route.length-1?'last':'')+'"><span class="dot"></span><button class="body" data-fly="'+i+'"><strong>'+esc(a.code)+'</strong><small>'+esc(a.name)+'</small></button><button class="tiny" data-remove="'+i+'" aria-label="Remove '+esc(a.code)+'">'+icon('X',16)+'</button></div>'+waypointInfo(a,i)+circuits.controls(a,i,route.length)
  }).join('')||'<div class="empty">Search for an airport or select a location on the map to start a route.</div>'
+ function waypointInfo(a,i){
+  const incoming=calc.list[i-1],phase=incoming?.phase
+  const ground=i===0||i===route.length-1||paths[i-1]?.shape?.at(-1).ft!=null
+  const estimated=ground?a.ft:phase?.end
+  const ft=a.crossFt??estimated
+  const str=ft==null?'Set altitude':Math.round(ft).toLocaleString('en-US')+' ft MSL'
+  return '<button class="wpAltitude" data-cross="'+i+'"><span>'+coords(a)+'</span><b>'+str+(a.crossFt==null?'':' · Set')+'</b></button>'
+ }
+ function eventsText(i){
+  const {phase,error}=calc.list[i]
+  const messages=[phase?.text,error?'Unable to calculate · '+error:'']
+  if(!i&&route[0].ft==null&&route[0].crossFt==null)messages.push(route[0].noHeight?'Departure terrain unavailable':'Loading departure terrain…')
+  if(i===paths.length-1&&route.at(-1).ft==null&&route.at(-1).crossFt==null)messages.push(route.at(-1).noHeight?'Arrival terrain unavailable':'Loading arrival terrain…')
+  const message=messages.filter(Boolean).join(' · ')
+  return message?'<div class="legEvents'+(phase?.missed||error||phase?.notes.length?' unable':'')+'">'+esc(message)+'</div>':''
+ }
  function legText(l,i){return bearing(l.dir)+'T <b></b> '+l.nm.toFixed(1)+' NM <b></b> '+(calc.list[i].error?'Check log':minutes(calc.list[i].hours))}
  $('#planScroll').scrollTop=scroll
  airborne.update(route,paths,circuits.active(),sliding===true,calc.list)
@@ -278,6 +323,7 @@ $('#waypoints').onclick=e=>{
   map.fitBounds(bounds,{padding:{left:mobile()?40:Math.min(385,innerWidth*.48),right:Math.min(95,innerWidth*.2),top:Math.min(75,innerHeight*.15),bottom:Math.min(125,innerHeight*.2)},maxZoom:14,duration:500,pitch:is3d?+$('#angle').value:0})
   return
  }
+ if('cross' in btn.dataset){editCrossing(+btn.dataset.cross);return}
  if('alt' in btn.dataset){
   nav.open()
   const input=document.querySelector('#logbook input[data-key="alt"][data-row="'+btn.dataset.alt+'"]')
@@ -307,7 +353,7 @@ function append(a){
  if(a.closed)return toast('This airfield is closed.')
  if(route.length>=50){toast('Limit of 50 waypoints');return}
  if(route.length&&leg(route.at(-1),a).nm<.001&&(!lookup.has(a.code)||a.aid)){toast('Already the last waypoint');return}
- if(!a.code){let code;do{code='WP'+String(custom++).padStart(2,'0')}while(route.some(r=>r.code===code));a={...a,code,name:coords(a)}}
+ if(!a.code){let code;do{code='WP'+String(custom++).padStart(2,'0')}while(route.some(r=>r.code===code));a={...a,code,name:'GPS waypoint'}}
  route.push({...a});flightOn=true;closePop();endTool();render();plan(true)
  $('#planScroll').scrollTop=$('#planScroll').scrollHeight
 }
@@ -379,11 +425,71 @@ menu.onclick=e=>{
  if(k==='reverse'){route.reverse();closePop();render()}
  else if(k==='fit')fit()
  else if(k==='load')$('#import').click()
- else if(k==='new'){route=[];nav.reset();circuits.restore();closePop();render()}
+ else if(k==='new')clearFlightPlan()
  else if(k)panel(k)
 }
+const crossing=$('#crossDialog'),crossFt=$('#crossFt')
+let editing
+function editCrossing(i){
+ editing=route[i]
+ $('#crossTitle').textContent=editing.code+' · Waypoint altitude'
+ $('#crossLocation').textContent=coords(editing)
+ crossFt.value=editing.crossFt??''
+ crossing.showModal();crossFt.focus();crossFt.select()
+}
+$('#crossClose').onclick=()=>crossing.close()
+$('#autoFt').onclick=()=>{crossFt.value='';$('#crossForm').requestSubmit()}
+$('#crossForm').onsubmit=e=>{
+ e.preventDefault()
+ if(crossFt.value==='')delete editing.crossFt
+ else editing.crossFt=crossFt.valueAsNumber
+ crossing.close();render()
+}
+function clearFlightPlan(){
+  route=[];custom=1;nav.reset();circuits.restore();closePop();endTool()
+  menu.hidden=true;render()
+}
+$('#clearPlan').onclick=clearFlightPlan
+const gps=$('#gpsDialog'),pairField=$('#gpsCoords'),place=$('#gpsPosition'),level=$('#gpsAltitude')
+function gpsChange(){
+ level.disabled=false
+ pairField.setCustomValidity('')
+}
+$('#gpsOpen').onclick=()=>{
+ if(route.length>=50)return toast('Limit of 50 waypoints')
+ $('#gpsForm').reset()
+ place.replaceChildren(...route.map((a,i)=>new Option('Before '+(i+1)+' · '+a.code,i)),new Option('End of flight plan',route.length))
+ place.value=route.length
+ gpsChange();gps.showModal();pairField.focus()
+}
+place.onchange=pairField.oninput=gpsChange
+$('#gpsClose').onclick=()=>gps.close()
+$('#gpsForm').onsubmit=e=>{
+ e.preventDefault()
+ const m=pairField.value.trim().match(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))(?:\s*,\s*|\s+)([+-]?(?:\d+(?:\.\d*)?|\.\d+))$/)
+ const a=m&&{lat:Number(m[1]),lon:Number(m[2])},i=+place.value
+ if(!valid(a))pairField.setCustomValidity('Enter latitude within ±85.0511287 and longitude within ±180.')
+ else if([route[i-1],route[i]].some(p=>p&&leg(a,p).nm<.001))pairField.setCustomValidity('This point is already an adjacent fix.')
+ if(!pairField.reportValidity())return
+ const old=nav.export().legs
+ do{a.code='WP'+String(custom++).padStart(2,'0')}while(route.some(r=>r.code===a.code)||lookup.has(a.code))
+ a.name='GPS waypoint'
+ route.splice(i,0,a)
+ if(level.value!=='')a.crossFt=level.valueAsNumber
+ nav.splitLeg(i,old)
+ gps.close();flightOn=true;closePop();endTool();render();plan(true)
+ $('#waypoints [data-fly="'+i+'"]')?.scrollIntoView({block:'nearest'})
+}
 const routeName=()=>route.map(r=>r.code).join(' → ')
-const routeDoc=()=>({version:3,patterns:circuits.save(),distance:planned(route).reduce((t,l)=>t+l.nm,0),datum:'WGS84',...nav.export(),waypoints:route.map(({lat,lon,name,code})=>({lat,lon,name,code}))})
+function routeDoc(){
+ const paths=planned(route),{list}=nav.result()
+ const waypoints=route.map(({lat,lon,name,code,crossFt,ft},i)=>{
+  const ground=!i||i===route.length-1||paths[i-1]?.shape?.at(-1).ft!=null
+  const estimate=ground?ft:list[i-1]?.phase?.end
+  return {lat,lon,name,code,crossFt,altitudeFtMSL:crossFt??(estimate==null?null:Math.round(estimate))}
+ })
+ return {version:4,patterns:circuits.save(),distance:paths.reduce((t,l)=>t+l.nm,0),datum:'WGS84',...nav.export(),waypoints}
+}
 function download(){
  const a=document.createElement('a')
  a.href=URL.createObjectURL(new Blob([JSON.stringify(routeDoc(),null,2)],{type:'application/json'}));a.download='AeroAtlas-route.json';a.click()
@@ -392,7 +498,7 @@ function download(){
 function valid(a){return Number.isFinite(a?.lat)&&Math.abs(a.lat)<=85.0511287&&Number.isFinite(a.lon)&&Math.abs(a.lon)<=180}
 function use(r){
  if(!Array.isArray(r.waypoints)||!r.waypoints.length||r.waypoints.length>50||!r.waypoints.every(valid))throw Error('Invalid route')
- route=r.waypoints.map((a,i)=>({lat:a.lat,lon:a.lon,code:String(aliases.get(a.code)||a.code||'WP'+(i+1)).slice(0,12),name:String(a.name||coords(a)).slice(0,80)}))
+ route=r.waypoints.map((a,i)=>({lat:a.lat,lon:a.lon,crossFt:Number.isInteger(a.crossFt)&&a.crossFt>=-1500&&a.crossFt<=35000?a.crossFt:undefined,code:String(aliases.get(a.code)||a.code||'WP'+(i+1)).slice(0,12),name:String(a.name||coords(a)).slice(0,80)}))
  for(const point of route){
   const site=lookup.get(point.code)
   if(site&&Math.abs(point.lat-site.lat)<.01&&Math.abs(point.lon-site.lon)<.01)point.ft=site.ft

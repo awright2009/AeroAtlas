@@ -27,3 +27,9 @@ Markers show top of climb (TOC), resumption and top of descent (TOD) in NM from 
 The 172S estimate integrates climb speed and rate in up to 100 ft steps and differences cumulative fuel from [Cessna 172S NAV III figure 5-7](https://999tom.com/documents/pilotdocs/C172S-POH%20%281%29.pdf#page=173) for 2,550 lb and standard temperature. The pressure altitude offset is from the leg settings. A single leg wind vector is used throughout the climb. Other types and climbs outside the table use 500 ft/min and leg groundspeed. Descent uses 500 ft/min and leg groundspeed. Cruise flow is used outside the modeled POH climb. Estimates omit aircraft-specific descent speeds and power changes. Check the current chart, weather, clearances and the actual aircraft handbook. A Class B transition does not check Class D or other restrictions.
 
 Run node tools/test-phases.mjs for the distance and performance regressions.
+
+## Waypoint altitudes
+
+Use GPS fix to add a signed decimal latitude and longitude before a selected waypoint or at the end. Select any waypoint's coordinate and altitude row to enter its crossing altitude in feet MSL. Automatic restores normal behavior. A manual crossing at an airport treats it as an overflight. Keep airport endpoints automatic for takeoff and landing. For GPS endpoints, the planner uses sampled terrain when available.
+
+The first climb and final descent are automatic when elevations and performance are available. Intermediate fixes normally carry the preceding level. Explicit crossing heights define additional climbs or descents. An unreachable crossing keeps its target and reports the estimated height attainable at that fix. A subsequent leg starts from the estimated height. Clear empties the active plan and preserves saved routes. Version 4 route JSON stores the manual crossFt and resolved altitudeFtMSL separately so automatic values can be recomputed after import.

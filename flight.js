@@ -1,4 +1,4 @@
-import {phases,descentLimits} from './phases.js?v=climb2'
+import {phases,descentLimits} from './phases.js?v=wp2'
 import {sheets} from './navprint.js?v=svglog'
 import {wall,instants,stamp,aloft,types,performance,calibration} from './planning.js'
 import {model} from './vendor/geomag.js'
@@ -169,10 +169,15 @@ export function planner(getRoute,legs,render,esc,append,getData){
   const data=Number.isFinite(+day)?variations(route,rows(),p.alt,day,refresh):rows()
   const active=wx&&wx.id===signature()&&Date.now()/1000-wx.run<43200&&clock().utc>=Date.now()-900000
   let t=active?clock().utc/1000:0
-  let previous
+  let previous,held
   const paths=legs(route)
   const list=paths.map((l,i)=>{
-   const row=Array.isArray(preview)?{...data[i],alt:preview[i]}:preview?.i===i?{...data[i],alt:preview.alt}:data[i],f=active&&wx.profiles[i]
+   let row=Array.isArray(preview)?{...data[i],alt:preview[i]}:preview?.i===i?{...data[i],alt:preview.alt}:data[i],f=active&&wx.profiles[i]
+   const cross=route[i+1].crossFt
+   if(cross!=null)row={...row,alt:Math.max(previous??route[i].crossFt??route[i].ft??cross,cross)}
+   else if(row.alt==null&&held!=null)row={...row,alt:held}
+   held=cross??row.alt
+   if(l.shape?.[l.cruise+1].ft!=null)held=undefined
    const v=f&&aloft(f.column,row.alt??p.alt)
    const manual=row.wind!=null||row.from!=null
    const values=v?{...(!manual?v:{temp:v.temp}),...row}:row
@@ -196,7 +201,7 @@ export function planner(getRoute,legs,render,esc,append,getData){
    return {...calc,row,weather:usable?v:null,valid:usable?f.valid:null,manual,forecast:!!wx}
   })
   if(!caps&&paths.length>1){
-   const constraints=descentLimits(paths,list,route.at(-1).ft)
+   const constraints=descentLimits(paths,list,route.at(-1).crossFt??route.at(-1).ft,route)
    if(constraints.some((ft,i)=>list[i].phase?.end>ft+.01))return result(false,preview,constraints)
   }
   const valid=list.every(l=>!l.error)
@@ -282,7 +287,7 @@ export function planner(getRoute,legs,render,esc,append,getData){
    mag.title=a.variation!=null?'Manual · clear to use WMM2025':l.row.modeled?'WMM2025 · automatic':'Enter variation manually'
    if(document.activeElement!==mag&&mag.validity.valid)mag.value=l.row.variation==null?'':l.row.modeled?signed(l.row.variation):(a.variation>0?'+':'')+a.variation
    if(l.row.variation==null&&!issues.includes('Variation unavailable. Enter manually.'))issues.push('Variation unavailable. Enter manually.')
-   const hints={alt:p.alt,pa:a.alt??p.alt,ias:p.ias,correction:p.correction,wind:0,temp:num(15-.0019812*(a.pa??a.alt??p.alt)),flow:p.flow}
+   const hints={alt:l.row.alt??p.alt,pa:l.row.alt??p.alt,ias:p.ias,correction:p.correction,wind:0,temp:num(15-.0019812*(a.pa??a.alt??p.alt)),flow:p.flow}
    if(p.type&&l.error?.startsWith('Outside POH')){hints.ias=hints.flow=hints.correction='—'}
    else if(p.type){
     hints.ias=num(l.ias);hints.correction=num(l.cas-l.ias);hints.flow=num(l.flow,2)
@@ -353,6 +358,16 @@ export function planner(getRoute,legs,render,esc,append,getData){
    if(alt>levels[i]&&data[i].alt==null)inputs.set(ids[i],{...data[i],alt})
   })
  }
+ function splitLeg(index,old){
+  const ids=keys(),prior=old[index-1]
+  if(prior&&ids[index-1]&&ids[index]){
+   inputs.set(ids[index-1],{...prior})
+   const next={...prior}
+   delete next.initial;delete next.release
+   inputs.set(ids[index],next)
+  }
+
+ }
  function setAltitude(i,value,step){
   const key=keys()[i],row={...rows()[i]}
   if(key==null)return
@@ -369,7 +384,7 @@ export function planner(getRoute,legs,render,esc,append,getData){
   inputs.set(key,row)
   render()
  }
- return {result,open,raise,setAltitude,terminal(records){
+ return {result,open,raise,setAltitude,splitLeg,terminal(records){
   if(terminal===records)return
   terminal=records
   if(rows().some(r=>r.initial!=null&&r.release==null)){render();if(d.open)update()}

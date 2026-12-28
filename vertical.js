@@ -1,4 +1,4 @@
-import {applyPhases} from './phases.js?v=climb2'
+import {applyPhases} from './phases.js?v=wp2'
 import {crossings,profile} from './profile.js?v=toc'
 
 const feetPerNM=1852/.3048
@@ -19,10 +19,10 @@ export function vertical(nav,spaces,sample){
   if(box.open)open()
  }
  function controls(){
-  const fixed=!!legs[selected].local
+  const fixed=!!legs[selected].local||route[selected+1].crossFt!=null
   const row=nav.export().legs[selected]
   select.value=selected
-  input.value=fixed?Math.round(paths[selected].patternAltitude??legs[selected].at(.5).ft):legs[selected].alt
+  input.value=legs[selected].local?Math.round(paths[selected].patternAltitude??legs[selected].at(.5).ft):legs[selected].alt
   input.disabled=el('vpSet').disabled=fixed
   el('vpInitial').value=row.initial??''
   el('vpRelease').value=row.release??''
@@ -31,7 +31,7 @@ export function vertical(nav,spaces,sample){
   el('vpPhases').textContent=phase?[phase.text,phase.source,'500 fpm descent'].filter(Boolean).join(' · '):fixed?'Pattern altitude':'Check leg performance in Nav log'
   el('vpPhases').classList.toggle('vpWarn',!!phase?.notes.length)
   el('vpDefault').disabled=fixed||row.alt==null
-  el('vpRead').textContent=paths[selected].nm.toFixed(1)+' NM · '+(fixed?'Pattern controlled':row.alt==null?'Default cruise':'Leg override')
+  el('vpRead').textContent=paths[selected].nm.toFixed(1)+' NM · '+(fixed?(legs[selected].local?'Pattern controlled':'Waypoint controlled'):row.alt==null?'Default cruise':'Leg override')
  }
  function open(){
   if(!box.open){el('vpDetail').checked=false;el('vpScale').value='1';box.showModal();plot.scrollLeft=0}
@@ -89,7 +89,7 @@ export function vertical(nav,spaces,sample){
   const maxH=Math.max(225,Math.min(400,innerHeight*.44)),left=70
   const heights=ground.flat().filter(Boolean).map(p=>p[1])
   let low=Math.floor(heights.reduce((v,p)=>Math.min(v,p),Math.min(0,...model.map(l=>l.alt)))/1000)*1000
-  const high=Math.max(5000,...route.map(p=>p.ft??0),heights.reduce((v,p)=>Math.max(v,p),0),...model.map(l=>l.alt),...paths.map(p=>p.patternAltitude||0))+1200
+  const high=Math.max(5000,...route.map(p=>p.crossFt??p.ft??0),heights.reduce((v,p)=>Math.max(v,p),0),...model.map(l=>l.alt),...paths.map(p=>p.patternAltitude||0))+1200
   // SVG units are CSS pixels on both axes. One horizontal NM equals 1852 m.
   const fit=(plot.clientWidth-left-55)/total
   const target=el('vpDetail').checked?Math.max(fit,Math.min(145,10000/total)):fit
@@ -148,7 +148,7 @@ export function vertical(nav,spaces,sample){
    const ts=[...events.map(e=>e.d/p.nm),...positions,...Array.from({length:65},(_,j)=>j/64)].filter(Number.isFinite).sort((a,b)=>a-b)
    const d=ts.map(t=>x(offset[i]+t*p.nm)+','+y(point(l,p,t).ft)).join(' ')
    svg+='<polyline data-leg="'+i+'" fill="none" stroke="#a121c5" stroke-width="3" points="'+d+'"/>'
-   if(i===selected){
+   {
     let previous=-100
     for(const e of events){
      const at=x(offset[i]+e.d)
@@ -156,13 +156,20 @@ export function vertical(nav,spaces,sample){
      if(at-previous>55){svg+=text(at,29,e.label,'middle','#672579');previous=at}
     }
    }
-   if(l.local)return
+   if(l.local||route[i+1].crossFt!=null)return
    const mid=p.shape?p.shape[p.cruise].distance+p.parts[p.cruise].nm/2:p.nm/2
    const u=x(offset[i]+mid),v=y(l.alt)
    const actual=l.phase?.height(mid)
    if(actual!=null&&Math.abs(actual-l.alt)>1)svg+='<path d="M'+u+' '+v+'V'+y(actual)+'" stroke="#a121c5" stroke-dasharray="2 3"/>'
    handles.push('<circle data-knob="'+i+'" cx="'+u+'" cy="'+v+'" r="9" fill="'+(i===selected?'#a121c5':'white')+'" stroke="#a121c5" stroke-width="3"/>')
    if(i===selected)svg+=text(u,v-16,l.alt.toLocaleString('en-US')+(actual!=null&&Math.abs(actual-l.alt)>1?' ft target':' ft'),'middle','#80159f')
+  })
+  route.forEach((p,i)=>{
+   if(p.crossFt==null)return
+   const missed=model[i-1]?.phase?.missed,c=missed?'#ac351a':'#552392'
+   const u=x(offset[i]),v=y(p.crossFt)
+   svg+='<path d="M'+u+' '+(v-6)+'l6 6-6 6-6-6Z" fill="'+c+'"/>'
+   svg+=text(u,v-10,(missed?'Unable · ':'')+p.crossFt+' ft','middle',c)
   })
   chart.innerHTML=svg+handles.join('')
   el('vpNote').textContent='Drag a cruise point in 100 ft steps or type an altitude. '+(width>plot.clientWidth?'Scroll along the route. ':'')+status

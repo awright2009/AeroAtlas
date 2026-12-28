@@ -5,7 +5,7 @@
 <meta http-equiv="x-dns-prefetch-control" content="off"><link rel="icon" href="favicon.svg" type="image/svg+xml"><title>AeroAtlas · Flight planner</title>
 <link rel="stylesheet" href="vendor/maplibre.css"><link rel="stylesheet" href="style.css?v=dof2">
 <script src="vendor/maplibre.js"></script><script src="vendor/icons.js"></script>
-<link rel="stylesheet" href="flight.css?v=svglog"><link rel="stylesheet" href="references.css"><link rel="stylesheet" href="vertical.css?v=toc"></head>
+<link rel="stylesheet" href="flight.css?v=svglog"><link rel="stylesheet" href="references.css"><link rel="stylesheet" href="vertical.css?v=wp2"></head>
 <body>
 <header>
   <div class="brand"><svg width="40" height="40" viewBox="0 0 42 42"><path fill="#41d6f6" d="M2 32 19 4h6l-9 21z"/><path fill="#4e96ff" d="M8 35 25 7l15 28-18-9z"/><path fill="#fff" d="m15 28 10-17 8 16-9-5z"/><path fill="#8ee7ff" d="m15 28 10-17-1 11z"/></svg>Aero<span>Atlas</span></div>
@@ -21,13 +21,13 @@
 <main>
 <div id="map"></div>
 <section id="plan" class="sheet maincard">
- <div class="title"><h1>Flight plan</h1><button id="more" aria-label="Route options"><i data-i="Ellipsis"></i></button><button id="closePlan" aria-label="Hide flight plan"><i data-i="X"></i></button></div>
+ <div class="title"><h1>Flight plan</h1><button id="clearPlan" aria-label="Clear flight plan" disabled>Clear</button><button id="more" aria-label="Route options"><i data-i="Ellipsis"></i></button><button id="closePlan" aria-label="Hide flight plan"><i data-i="X"></i></button></div>
  <div id="stats"></div>
  <label class="patternToggle"><input type="checkbox" id="patterns"> include traffic patterns</label>
  <small id="patternNote" hidden></small>
  <div id="planScroll"><div id="waypoints"></div>
  <div id="altCheck" hidden><button type="button" disabled></button><small></small></div></div>
- <div class="base" style="display:flex;gap:8px"><button id="showProfile" disabled>Profile</button><button id="add"><i data-i="Plus"></i>Add waypoint</button></div>
+ <div class="base" style="display:flex;gap:8px"><button id="showProfile" disabled>Profile</button><button id="gpsOpen">GPS fix</button><button id="add"><i data-i="Plus"></i>Add waypoint</button></div>
  <div class="actions"><button id="log">Nav log</button><button class="primary" id="save"><i data-i="Bookmark"></i>Save route</button><button class="outlined" id="download" aria-label="Export route as JSON"><i data-i="Download"></i></button></div>
  <div id="options" class="sheet submenu" hidden></div>
 </section>
@@ -50,8 +50,27 @@
  <div id="scale"></div>
 </footer>
 <input type="file" id="import" accept=".json" hidden>
-<script type="module" src="app.js?v=climb2"></script>
-<dialog id="vertical" aria-labelledby="verticalTitle">
+<script type="module" src="app.js?v=wp2"></script>
+<dialog id="gpsDialog" aria-labelledby="gpsTitle">
+ <form id="gpsForm">
+  <div class="vpHead"><strong id="gpsTitle">Add GPS waypoint</strong><button type="button" id="gpsClose" aria-label="Close GPS waypoint">✕</button></div>
+  <label>Latitude, longitude<input id="gpsCoords" placeholder="32.750278, -97.268889" required autocomplete="off"></label>
+  <small>Decimal degrees · north and east positive, south and west negative.</small>
+  <label>Insert<select id="gpsPosition"></select></label>
+  <label>Crossing altitude (ft MSL, optional)<input type="number" id="gpsAltitude" min="-1500" max="35000" placeholder="Automatic"></label>
+  <button class="primary" type="submit">Add GPS fix</button>
+ </form>
+</dialog>
+<dialog id="crossDialog">
+ <form id="crossForm">
+  <div class="vpHead"><strong id="crossTitle">Waypoint altitude</strong><button id="crossClose" type="button" aria-label="Cancel">✕</button></div>
+  <output id="crossLocation"></output>
+  <label>Crossing altitude · ft MSL<input type="number" min="-1500" max="35000" step="1" id="crossFt" placeholder="Automatic"></label>
+  <small>Set an altitude to fly through this point. For takeoff, landing or a traffic pattern, use Automatic.</small>
+  <button class="primary">Set crossing altitude</button><button type="button" id="autoFt">Automatic</button>
+ </form>
+</dialog>
+<dialog id="vertical"   aria-labelledby="verticalTitle">
  <div class="vpHead"><strong id="verticalTitle">Route profile</strong>
  <label><input type="checkbox" id="vpDetail"> Detail</label><label>Scale <select id="vpScale"><option value="1">1× true scale</option><option value="5">5× vertical</option><option value="10">10× vertical</option></select></label>
  <button id="vpClose" aria-label="Close profile">✕</button></div>

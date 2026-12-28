@@ -254,10 +254,10 @@ export function patterns(getRoute,lookup,leg,render,load,esc){
  let cachedKey='',cached
  function paths(route){
   if(!toggle.checked||!data)return route.slice(1).map((a,i)=>leg(route[i],a))
-  const key=JSON.stringify(route.map(a=>[a.code,a.lat,a.lon,a.aid,state(a)]))
+  const key=JSON.stringify(route.map(a=>[a.code,a.lat,a.lon,a.aid,a.crossFt,state(a)]))
   if(key===cachedKey)return cached
   const stops=route.map(a=>{
-   if(state(a).overfly)return
+   if(state(a).overfly||a.crossFt!=null)return
    const f=field(a)
    if(f?.end)return circuit(f.end,f.site.ft,f.options)
   })
@@ -281,6 +281,7 @@ export function patterns(getRoute,lookup,leg,render,load,esc){
   if(!toggle.checked)return ''
   const f=field(a)
   if(!f)return ''
+  if(a.crossFt!=null)return '<small class=pattern>Crossing altitude · overfly only</small>'
   const {site,end,options:o}=f,s=state(a)
   if(!end)return '<small class="pattern">'+(loading?'Loading runway data…':'No pattern data · overfly only')+'</small>'
   const select=(label,key,choices,v)=>'<label>'+label+'<select data-p="'+key+'">'+choices.map(([k,t])=>'<option value="'+esc(k)+'" '+(k===v?'selected':'')+'>'+esc(t)+'</option>').join('')+'</select></label>'

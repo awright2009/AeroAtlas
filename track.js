@@ -1,5 +1,5 @@
-import {applyPhases} from './phases.js?v=climb2'
-import {vertical} from './vertical.js?v=climb2'
+import {applyPhases} from './phases.js?v=wp2'
+import {vertical} from './vertical.js?v=wp2'
 import {profile,crossings,conflicts,avoid} from './profile.js?v=toc'
 
 // A 2D canvas follows MapLibre's custom-layer camera. Altitude is MSL, so it
@@ -95,13 +95,13 @@ export function track(map,nav,spaces,sample,lookup,render,settings){
   }
   if(id!==generation)return
   const data=nav.export(),levels=legs.map(l=>l.alt)
-  const proposed=avoid(route,levels,data.legs.map(l=>l.alt!=null),intervals,terrain,lengths,alts=>applyPhases(profile(route,alts,lengths),nav.result(false,alts).list))
+  const proposed=avoid(route,levels,data.legs.map((l,i)=>l.alt!=null||route[i+1].crossFt!=null),intervals,terrain,lengths,alts=>applyPhases(profile(route,alts,lengths),nav.result(false,alts).list))
   let changes=0,alerts=0
   for(let i=0;i<legs.length;i++){
    const item=document.querySelector('[data-screen="'+i+'"]')
    if(!item)continue
    const flags=[]
-   if(legs[i].phase?.text)flags.push(legs[i].phase.text)
+
    if(!intervals[i])flags.push('Outside airspace screen')
    else{
     const l=legs[i],hits=conflicts(l,intervals[i])
@@ -117,7 +117,7 @@ export function track(map,nav,spaces,sample,lookup,render,settings){
    if(!terrain[i])flags.push('Terrain unknown')
    else if(terrain[i].some(p=>p.ft>=legs[i].at(p.t).ft))flags.push('At or below sampled terrain')
    if(proposed[i]!==levels[i]){flags.push('Try '+proposed[i]+' ft');changes++}
-   if(flags.length>(legs[i].phase?.text?1:0)||legs[i].phase?.notes.length)alerts++
+   if(flags.length||legs[i].phase?.notes.length)alerts++
    item.textContent=flags.join(' · ')
   }
   screened={proposed,levels}
@@ -154,5 +154,11 @@ export function track(map,nav,spaces,sample,lookup,render,settings){
    console.warn(e)
   })
  }
- return {install,update}
+ function events(){
+  return legs.flatMap((l,i)=>(l.phase?.events||[]).filter(e=>e.label!=='Descending').map(e=>{
+   const p=l.sample?l.sample(e.d):l.at(e.d/(l.phase.distance||1))
+   return {...e,i,lat:p.lat,lon:p.lon}
+  }))
+ }
+ return {install,update,events}
 }
