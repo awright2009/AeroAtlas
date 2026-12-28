@@ -40,7 +40,7 @@ The map reads only local imagery, date records, glyphs, vectors, terrain and FAA
 
 ## World library
 
-Use the unpacked library with AEROATLAS_ROOT. Keep viewer/data/world (Natural Earth relief, borders and places), viewer/data/earth (Blue Marble overview), viewer/data/runways.json, data/world.tif (NOAA ETOPO 2022, 60 arcseconds) and data/world.mbtiles (OpenFreeMap) alongside the US library. Alaska and Hawaii use local FAA charts and available 3DEP grids. Worldwide imagery is overview resolution. The international airport checkbox is off by default and only controls airport search and markers.
+Use the unpacked library with AEROATLAS_ROOT. Keep viewer/data/world (Natural Earth relief, borders and places), viewer/data/earth (Blue Marble overview), viewer/data/runways.json, data/world.tif (NOAA ETOPO 2022, 60 arcseconds) and data/world.mbtiles (OpenFreeMap) alongside the US library. Alaska and Hawaii use local FAA charts and available 3DEP grids. Worldwide imagery is overview resolution. Search and airport markers always include the installed worldwide airport catalogue.
 
 Run node tools/import-world.cjs LIBRARY once per library to download the [OpenFreeMap planet](https://github.com/hyperknot/openfreemap#full-planet-downloads). Allow about 105 GB plus free space. Run a single importer. Rerun after an interruption to resume the pinned release. The server ignores unfinished files. Refresh the map after completion to enable detailed street zooms.
 

@@ -26,13 +26,11 @@ for(const site of [
 ])if(!db.some(a=>a[0]===site[0]))db.push(site)
 const normalize=s=>s.toLowerCase().replace(/[^a-z0-9]/g,'')
 // FAA rows include state and usage. The international supplement has eight columns.
-const domestic=new Set(db.filter(a=>a.length>10).map(a=>a[0]))
-let international=false
 const airports=db.map(([code,name,lat,lon,ft,type,iata,city,old,lid,state,use,runways=[],other,keywords])=>{
  const paved=runways.some(w=>/ASPH|CONC|BITUM|PAVED|MACADAM|CEMENT/.test(w[3]))
  const turf=runways.some(w=>/TURF|GRASS/.test(w[3]))
  const search=normalize([code,name,iata,city,lid,state,other,keywords,turf?'grass turf':''].join(' '))
- return {code,name,lat,lon,ft,type,iata,city,lid,state,use,runways,turf,paved,search,foreign:!domestic.has(code)}
+ return {code,name,lat,lon,ft,type,iata,city,lid,state,use,runways,turf,paved,search}
 })
 const airInfo=a=>[a.city,a.state,a.use==='PR'?'Private use':a.use==='PU'?'Public use':'',a.turf?'Grass':''].filter(Boolean).join(' · ')
 function runwayInfo(a){
@@ -204,7 +202,7 @@ function refreshMarkers(){
   if(++placed>=120)break
  }
  function placeAirports(){
-  const candidates=airports.filter(a=>(international||!a.foreign)&&(mode!=='cultural'||hasCulture(a.code))&&b.contains(pos(a))&&(grassOn||!a.turf||a.paved)&&(privateOn||a.use!=='PR')&&(z>=7.5||a.type!=='s')&&(z>=6||a.type==='l')&&(!flightOn||!route.some(r=>r.code===a.code)))
+  const candidates=airports.filter(a=>(mode!=='cultural'||hasCulture(a.code))&&b.contains(pos(a))&&(grassOn||!a.turf||a.paved)&&(privateOn||a.use!=='PR')&&(z>=7.5||a.type!=='s')&&(z>=6||a.type==='l')&&(!flightOn||!route.some(r=>r.code===a.code)))
   const rank=a=>(a.use==='PR'?3:a.type==='l'?0:a.type==='m'?1:2)
   const dist=a=>(a.lat-c.lat)**2+(a.lon-c.lng)**2
   candidates.sort((a,b)=>(z<10?rank(a)-rank(b):0)||dist(a)-dist(b))
@@ -526,7 +524,7 @@ function panel(kind){
  const title={settings:'Settings',layers:'Map layers',files:'Saved routes'}[kind]
  let b='<div class="title"><h2>'+title+'</h2><button id="exitPanel" aria-label="Close panel">'+icon('X')+'</button></div>'
  if(kind==='layers')b+='<div style="display:flex;gap:6px;margin:8px 0">'+['World','Alaska','Hawaii'].map(name=>'<button class="outlined" data-area="'+name+'">'+name+'</button>').join('')+'</div>'
- if(kind==='layers')b+=['terrain','imagery','sectional','cultural'].map((m,i)=>'<button data-base="'+m+'" class="item '+(mode===m?'active':'')+'">'+icon(['Mountain','Satellite','Map','Grid2x2'][i])+'<div class="body"><strong>'+['Terrain','Satellite','FAA sectional','Cultural'][i]+'</strong><small>'+['Elevation, roads and water','Blue Marble · Stored USGS and NAIP imagery',offline?'US incl. AK and HI · 29 Oct 2026':'Dallas–Fort Worth · 29 Oct 2026','Airfields · Roofs, taxiways and diagrams'][i]+'</small></div>'+(mode===m?icon('Check'):'')+'</button>').join('')+spaces.controls()+check('air','Airport markers',airOn)+check(navaids.id,navaids.label,navaids.on)+check(rnav.id,rnav.label,rnav.on)+check('obstacles','FAA obstacles',dof.on)+dof.controls()+'<p class="caption" id="dofNote">'+esc(dof.description())+'</p>'+check('international','International airports',international)+check('retired','Show closed airports',closedOn)+check('grass','Show grass strips',grassOn)+check('private','Include private fields',privateOn)+check('flight','Flight path',flightOn)+check('names','Place names',labels)+check('lines','Latitude / longitude grid',grid)+'<p class="caption">The FAA edition is fixed. Check for gaps along sheet edges. Airport symbols and route lines are independent overlays.</p>'
+ if(kind==='layers')b+=['terrain','imagery','sectional','cultural'].map((m,i)=>'<button data-base="'+m+'" class="item '+(mode===m?'active':'')+'">'+icon(['Mountain','Satellite','Map','Grid2x2'][i])+'<div class="body"><strong>'+['Terrain','Satellite','FAA sectional','Cultural'][i]+'</strong><small>'+['Elevation, roads and water','Blue Marble · Stored USGS and NAIP imagery',offline?'US incl. AK and HI · 29 Oct 2026':'Dallas–Fort Worth · 29 Oct 2026','Airfields · Roofs, taxiways and diagrams'][i]+'</small></div>'+(mode===m?icon('Check'):'')+'</button>').join('')+spaces.controls()+check('air','Airport markers',airOn)+check(navaids.id,navaids.label,navaids.on)+check(rnav.id,rnav.label,rnav.on)+check('obstacles','FAA obstacles',dof.on)+dof.controls()+'<p class="caption" id="dofNote">'+esc(dof.description())+'</p>'+check('retired','Show closed airports',closedOn)+check('grass','Show grass strips',grassOn)+check('private','Include private fields',privateOn)+check('flight','Flight path',flightOn)+check('names','Place names',labels)+check('lines','Latitude / longitude grid',grid)+'<p class="caption">The FAA edition is fixed. Check for gaps along sheet edges. Airport symbols and route lines are independent overlays.</p>'
  if(kind==='settings')b+=menuBtn('log','Route','Aircraft & navigation log')+'<label class="row">3D relief ×<input type="number" id="exag" min="1" max="4" step=".1" value="'+exag+'"></label>'+menuBtn('files','FolderOpen','Saved routes')+menuBtn('load','Upload','Import route')+menuBtn('home','Mountain','Lake Tahoe example')+menuBtn('dfw','Map','Dallas–Fort Worth example')+'<p class="caption">Distances use great-circle calculations. Courses are true. Times use the nav log and assume steady conditions per leg. Coordinates use WGS84 latitude, longitude.</p><p class="caption">Experimental viewer only. Never use for flight navigation. Terrain may be exaggerated.</p>'
  if(kind==='files')b+=saved.map((s,i)=>'<div class="row"><button class="item" data-open="'+i+'"><div class="body"><strong>'+esc(s.title)+'</strong><small>'+(Number.isFinite(s.distance)?s.distance:total(s.waypoints)).toFixed(1)+' NM</small></div></button><button class="tiny" data-delete="'+i+'" aria-label="Delete route">'+icon('Trash2',16)+'</button></div>').join('')+(!saved.length?'<p class="empty">No routes saved in this browser.</p>':'')+menuBtn('load','Upload','Import route')+menuBtn('home','Mountain','Lake Tahoe example')+menuBtn('dfw','Map','Dallas–Fort Worth example')
  if(offline&&kind==='layers')b+='<p id="capacity" class="caption">Checking local coverage…</p>'
@@ -562,7 +560,6 @@ picker.onchange=({target:t})=>{
  case 'retired':selectedClosed='';closedOn=t.checked;closePop();showCulture.closed(closedOn);refreshMarkers();break
  case 'grass':grassOn=t.checked;refreshMarkers();break
  case 'private':privateOn=t.checked;refreshMarkers();break
- case 'international':international=t.checked;closePop();refreshMarkers();break
  case 'navaids':toggleStations(navaids,t.checked);break
  case 'obstacles':closePop();dof.toggle(t.checked);break
  case 'rnav':toggleStations(rnav,t.checked);break
@@ -691,7 +688,7 @@ const suggestions=()=>{
  else {
   const key=normalize(q),c=map.getCenter(),near=a=>(a.lat-c.lat)**2+(a.lon-c.lng)**2
   const pool=rnav.on&&rnav.data&&key.length>=2?searchable.concat(rnav.data.filter(a=>a.search.startsWith(key))):searchable
-  known=key?pool.filter(a=>(international||!a.foreign)&&a.search.includes(key)).sort((a,b)=>score(b)-score(a)||near(a)-near(b)).slice(0,7):[]
+  known=key?pool.filter(a=>a.search.includes(key)).sort((a,b)=>score(b)-score(a)||near(a)-near(b)).slice(0,7):[]
  }
  function score(a){return (a.code.toLowerCase()===q?120:a.lid?.toLowerCase()===q?90:a.iata.toLowerCase()===q?50:normalize(a.name).startsWith(normalize(q))?22:0)+(a.use==='PU'?2:0)+(a.code.toLowerCase().startsWith(q)?12:0)+(a.city.toLowerCase().startsWith(q)?6:0)+(a.type==='l'?4:0)}
  matches.hidden=false
