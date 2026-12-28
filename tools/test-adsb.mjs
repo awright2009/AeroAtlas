@@ -44,3 +44,17 @@ for(const size of [1,17,239,479,480,481,data.length]){
  assert.deepEqual(rx.snapshot(data.length)[0].pos,t.pos)
 }
 console.log('ADS-B IQ, CRC, CPR, track, identity and expiry passed')
+
+import {aircraftType,silhouette} from '../aircraft.js'
+import registry from '../vendor/aircraft-types.js'
+assert.equal(registry.length,524288)
+const lookup=String.fromCharCode(0x21,0x43,0x65,0x07)
+for(const [i,key] of ['single','twin','jet','jets','rotor','glider','balloon','plane'].entries()){
+ assert.equal(aircraftType({id:'A0000'+i},lookup),key)
+ assert(silhouette(key).startsWith('<svg'))
+}
+assert.equal(aircraftType({id:'40621D',emitter:39},registry),'rotor')
+assert.equal(aircraftType({id:'A00000',emitter:33}),'light')
+assert.equal(aircraftType({id:'40621D'},registry),'plane')
+assert.equal(callsign.emitter,32)
+console.log('Aircraft class, address packing and fallbacks passed')

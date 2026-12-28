@@ -39,6 +39,7 @@ export class Traffic {
   const old=this.targets.get(id)
   const t=old&&time-old.seen<60000?old:{id,pair:[]}
   if(type>=1&&type<=4){
+   t.emitter=f[4]
    let name=''
    for(let i=5;i<11;i+=3){
     const v=(f[i]<<16)|(f[i+1]<<8)|f[i+2]
@@ -73,7 +74,7 @@ export class Traffic {
   for(const [id,t] of this.targets){
    if(now-t.seen>=60000){this.targets.delete(id);continue}
    const {name,seen}=t
-   const item={id,name,seen}
+   const item={id,name,seen,emitter:t.emitter}
    if(now-t.fix<15000)Object.assign(item,{pos:t.pos,fix:t.fix})
    if(now-t.altTime<15000)item.ft=t.ft
    if(now-t.velocity<15000)Object.assign(item,{kt:t.kt,track:t.track})

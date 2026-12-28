@@ -4,7 +4,7 @@ Open AeroAtlas in desktop Edge or Chrome on the computer with the receiver. Use 
 
 1. Attach a 1090 MHz antenna and a supported RTL2832U stick. Close other apps using it, including rtl_adsb.
 2. Select the radar icon in the header, then **Connect RTL-SDR**. Choose one receiver in the browser prompt. The filter accepts Realtek 0bda:2832 and 0bda:2838 with R820T family or R828D tuners. Windows needs a compatible USB driver such as WinUSB on interface 0. AeroAtlas does not install drivers.
-3. Check the valid frame count. Only aircraft with a recent global airborne position appear on the map. The list also shows aircraft with partial data. Pan to the reception area yourself. Diamonds mean unknown ground track. Arrows show ground track, speed is in knots, and altitude is pressure altitude in feet when available.
+3. Check the valid frame count. Only aircraft with a recent global airborne position appear on the map. The list also shows aircraft with partial data. Pan to the reception area yourself. Silhouettes rotate with ground track. TRK ? means the symbol is upright because track is unknown. Speed is in knots, and altitude is pressure altitude in feet when available.
 4. Closing the panel keeps reception active and the radar button green. **Disconnect** clears the list, removes markers and releases USB. Leaving the page or unplugging also stops reception. The browser may remember device permission. Each new session still requires selection.
 
 ## Scope and privacy
@@ -18,3 +18,9 @@ Experimental reception only. Frames may be missed, erroneous or spoofed. No surf
 ## Implementation
 
 Run `node tools/test-adsb.mjs` for synthetic IQ and reference frame tests. The WebUSB driver modules in `vendor/rtl-*.js` come from [@jtarrio/webrtlsdr](https://github.com/jtarrio/webrtlsdr) 3.0.7 with local imports and source map comments removed. See [Apache 2.0 license](vendor/rtl-LICENSE.txt). No npm install or remote scripts are needed for reception.
+
+## Aircraft symbols
+
+A single static index ships with the viewer. The tab loads the same file on connection regardless of the aircraft heard. The [FAA registry](https://www.faa.gov/licenses_certificates/aircraft_certification/aircraft_registry/releasable_aircraft_download) supplies the US Mode S address, aircraft type and engine class. Refresh it with `python tools/build-aircraft-types.py ReleasableAircraft.zip`. Only the four-bit symbol classes are packaged. Turboprops use propeller silhouettes. A multi-engine symbol represents two or more engines. These are category illustrations, not model identifications.
+
+For unlisted addresses, [ADS-B emitter categories](https://mode-s.org/1090mhz/content/ads-b/2-identification.html) provide limited information such as light, large, rotorcraft or glider. An ordinary airplane represents unknown types. Registration changes, incorrect broadcasts and temporary addresses can lead to missing or incorrect symbols.
