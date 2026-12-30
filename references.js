@@ -47,17 +47,18 @@ bar.onpointerdown=e=>{
  }
  bar.onlostpointercapture=()=>bar.onpointermove=null
 }
-function read(code,kind,url,info){
- const pdf=kind==='afd'||kind==='diagram'
+function read(code,kind,url,info,plate){
+ const pdf=kind==='afd'||kind==='diagram'||!!plate
  pane.hidden=false
  pane.classList.toggle('brief',!pdf)
- $('#refTitle').textContent=code+' · '+titles[kind]
+ $('#refTitle').textContent=code+' · '+(plate||titles[kind])
  $('a').hidden=!pdf;$('a').href=url
  const stamp=$('#refStamp')
- const expired=Date.now()>=Date.parse(info.end)
+ const expired=plate?Date.now()<Date.parse('2026-12-24T09:01Z')||Date.now()>=Date.parse('2027-01-21T09:01Z'):Date.now()>=Date.parse(info.end)
  stamp.classList.toggle('expired',expired&&kind!=='metar')
  stamp.textContent=kind==='metar'?'NOAA · Aviation Weather Center':(expired?'EXPIRED · ':'')+'FAA · '+(kind==='diagram'?'26 Nov':'29 Oct')+' – 24 Dec 2026, 09:01 UTC · Verify before use'
  body.replaceChildren()
+ if(plate)stamp.textContent=(expired?'OUTSIDE EFFECTIVE DATES · ':'')+'FAA d-TPP 2613 · 24 Dec 2026 – 21 Jan 2027, 09:01 UTC · Check NOTAMs'
  if(pdf){
   const frame=document.createElement('iframe')
   frame.title=$('#refTitle').textContent;frame.src=url+'#view=FitH'
@@ -106,25 +107,50 @@ function read(code,kind,url,info){
   },Math.min(600000,Math.max(0,date.getTime()+90*60000-Date.now())))
  }).catch(()=>{pre.textContent='Weather unavailable. Check your connection.'})
 }
-export async function references(el,code){
+let plateIndex
+async function publication(code){
+ plateIndex??=fetch(dataBase+'data/charts/2613/index.json').then(r=>r.ok?r.json():{}).catch(()=>({}))
+ const rows=(await plateIndex)[code]
+ return Array.isArray(rows)?rows.filter(r=>Array.isArray(r)&&['APD','IAP'].includes(r[0])&&typeof r[1]==='string'&&/^[A-Z0-9_-]+\.PDF$/.test(r[2])):[]
+}
+export async function references(el,code,plates=false){
  const base=dataBase+'airport/'+encodeURIComponent(code)+'/'
+ const pending=plates?publication(code):[]
  let info={}
  try{
   const response=await fetch(base+'info')
   if(!response.ok)throw Error()
   info=await response.json()
- }catch{el.textContent='Airport references unavailable on this server.';return}
+ }catch{info={}}
+ const rows=await pending,diagram=rows.find(r=>r[0]==='APD')
+ const plateURL=row=>dataBase+'data/charts/2613/'+row[2]
+ if(diagram)info.diagram=true
  el.replaceChildren()
  for(const [kind,title] of Object.entries(titles)){
   const available=kind==='metar'||(kind==='radio'?info.afd:info[kind])
   const a=document.createElement(available?'a':'span')
   a.textContent=title
   if(available){
-   const url=base+({afd:'afd.pdf',diagram:'diagram.pdf',radio:'info',metar:'metar'})[kind]
+   const current=kind==='diagram'&&diagram
+   const url=current?plateURL(current):base+({afd:'afd.pdf',diagram:'diagram.pdf',radio:'info',metar:'metar'})[kind]
    // Keep network-triggering actions out of browser link prefetch.
    a.href=kind==='metar'?'#metar':url
-   a.onclick=e=>{e.preventDefault();read(code,kind,url,info)}
+   a.onclick=e=>{e.preventDefault();read(code,kind,url,info,current?.[1])}
   }else{a.title=info.installed?'No indexed publication':'Reference library unavailable';a.setAttribute('aria-disabled','true')}
   el.append(a)
  }
+ const approaches=rows.filter(r=>r[0]==='IAP')
+ if(!approaches.length)return
+ const select=document.createElement('select')
+ select.setAttribute('aria-label','Approach plates')
+ select.style.cssText='grid-column:1/-1;width:100%;min-width:0;max-width:245px'
+ select.add(new Option('Approach plates ('+approaches.length+')',''))
+ for(const [i,row] of approaches.entries())select.add(new Option(row[1],String(i)))
+ select.onchange=()=>{
+  if(!select.value)return
+  const row=approaches[Number(select.value)]
+  select.value=''
+  read(code,'approach',plateURL(row),info,row[1])
+ }
+ el.append(select)
 }

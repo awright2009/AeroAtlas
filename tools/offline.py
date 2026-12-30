@@ -10,7 +10,7 @@ if unpacked:
     import loose as packs
 else:
     import packs
-import aerial,dates
+import aerial,dates,chart_products as products
 import numpy as np,rasterio
 from PIL import Image
 from rasterio.warp import reproject,Resampling
@@ -67,6 +67,13 @@ overlay=os.environ.get('AEROATLAS_DOF_ROOT')
 terrain_dir=Path(overlay)/'terrain' if overlay else world_dir.parent/'terrain'
 dof_dir=(Path(overlay)/'viewer/data/dof').resolve() if overlay else None
 ortho_dir=((Path(overlay)/'viewer' if overlay else packs.viewer if unpacked else site)/'data/ortho').resolve()
+chart_dir=(packs.viewer if unpacked else site)/'data/charts'
+def chart_info():
+    return dict(plates=(chart_dir/'2613/index.json').is_file() or (products.archives/'2613.zip').is_file(),
+                enroute=(chart_dir/'enroute-261224/index.json').is_file() or bool(next(products.archives.glob('enroute-261224-*.zip'),None)),
+                eham=(chart_dir/'eham-2026/area.json').is_file() or (products.archives/'eham-2026.zip').is_file(),
+                sentinel=products.sat.is_dir(),
+                sectional=(world_dir/'sectional-261224/complete.json').is_file() or (products.archives/'sectional-261224.zip').is_file())
 class Files(SimpleHTTPRequestHandler):
     extensions_map={**SimpleHTTPRequestHandler.extensions_map,'.js':'text/javascript','.pbf':'application/x-protobuf'}
     def translate_path(self,path):
@@ -110,6 +117,19 @@ class Files(SimpleHTTPRequestHandler):
         return references.weather_post(self,urlsplit(self.path).path)
     def do_GET(self):
         path=urlsplit(self.path).path
+        m=re.fullmatch(r'/data/charts/sentinel/(\d{1,2})/(\d{1,5})/(\d{1,5})',path)
+        if m:
+            with slots:
+                b=products.imagery(*map(int,m.groups()))
+            return self.sendbytes(b or blank,'image/webp' if b else 'image/png','ESA 2021' if b else 'overview')
+        if path.startswith('/data/charts/'):
+            name=path[len('/data/charts/'):]
+            if re.fullmatch(r'[A-Za-z0-9_/-]+[.](?:json|PDF|webp|jpg)',name) and not name.startswith('/') and (chart_dir/name).is_file():
+                return super().do_GET()
+            with slots:
+                payload=products.product(name)
+            if not payload:return self.send_error(404)
+            return self.sendbytes(payload,self.guess_type(name),'local')
         if path.startswith('/data/ortho/'):
             name=path[len('/data/ortho/'):]
             if not re.fullmatch(r'[a-z0-9-]+/1[4-7]/[0-9]{1,6}/[0-9]{1,6}[.]jpg',name):
@@ -142,7 +162,7 @@ class Files(SimpleHTTPRequestHandler):
         if path=='/library.json':
             manifest=ortho_dir/'index.json'
             regions=json.loads(manifest.read_text()) if manifest.is_file() else {}
-            info=dict(orthos=list(regions.values()),planet=(world_dir/'world.mbtiles').is_file(),total=len(packs.grids) if unpacked else 1161,grids=len(packs.grids),charts=None if unpacked else 37,
+            info=dict(products=chart_info(),orthos=list(regions.values()),planet=(world_dir/'world.mbtiles').is_file(),total=len(packs.grids) if unpacked else 1161,grids=len(packs.grids),charts=None if unpacked else 37,
                       pyramid=bool(packs.read('data/sectional/0/0/0.webp')))
             return self.sendbytes(json.dumps(info).encode(),'application/json','local')
         m=re.fullmatch(r'/xyz/(dem|sectional|imagery|osm)/(\d{1,2})/(\d{1,6})/(\d{1,6})',path)
@@ -161,13 +181,17 @@ class Files(SimpleHTTPRequestHandler):
                 f=data/kind/str(z)/str(x)/f'{y}.pbf'
                 return self.sendbytes(packs.read(f.as_posix()) or world.vector(world_dir,z,x,y),'application/x-protobuf',src)
             if kind=='sectional':
+                if (products.archives/'sectional-261224.zip').is_file():
+                    b=products.read('sectional-261224',f'{z}/{x}/{y}.webp')
+                    return self.sendbytes(b or blank,'image/webp' if b else 'image/png','FAA 2026-12-24')
+                if (world_dir/'sectional-261224/complete.json').is_file():kind='sectional-261224'
                 f=data/kind/str(z)/str(x)/f'{y}.webp'
                 b=packs.read(f.as_posix())
                 if b is None:
                     b=blank
                     for level in range(min(8,z-1),-1,-1):
                         scale=1<<(z-level)
-                        buf=packs.read(f'data/sectional/{level}/{x//scale}/{y//scale}.webp')
+                        buf=packs.read(f'data/{kind}/{level}/{x//scale}/{y//scale}.webp')
                         if buf is None:continue
                         with Image.open(io.BytesIO(buf)) as im:
                             w=im.width/scale

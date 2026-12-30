@@ -5,13 +5,22 @@ export const layers=(await (await getData('data/tiles.json')).json()).layers
 const warm=new Map(),origins=new Map()
 export const offline=!!layers.dem.offline
 export function origin(lat,lon,z){return origins.get(tile(lat,lon,Math.max(0,Math.min(layers.dem.maxzoom,Math.round(z+Math.log2(512/200))))).join('/'))||'overview'}
-export const orthos=[]
+export const orthos=[],sheets=[]
+export let products={}
+const extra=path=>getData('data/charts/'+path,{cache:'no-store'}).then(r=>r.json()).catch(()=>null)
 if(offline){
  delete layers.sectional.bounds
  delete layers.dem.bounds
  delete layers.osm.bounds
  // Keep the existing local street tiles overzoomed during a planet import.
  const coverage=await getData('library.json',{cache:'no-store'}).then(r=>r.json()).catch(()=>({}))
+ products=coverage.products||{}
+ if(products.sectional)Object.assign(layers.sectional,{effective:'2026-12-24',expires:'2027-02-18'})
+ const [nl,ifr]=await Promise.all([products.eham&&extra('eham-2026/area.json'),products.enroute&&extra('enroute-261224/index.json')])
+ if(nl?.id==='eham-2026'&&nl.bounds?.length===4)orthos.push(nl)
+ if(Array.isArray(ifr))for(const s of ifr){
+  if(/^[HL][0-9]{2}$/.test(s.id)&&s.bounds?.length===4&&s.bounds.every(Number.isFinite)&&[10,11].includes(s.maxzoom))sheets.push(s)
+ }
  for(const area of coverage.orthos||[]){
   if(/^[a-z0-9-]+$/.test(area.id)&&area.bounds?.length===4)orthos.push(area)
  }
@@ -106,8 +115,19 @@ async function chartDetail(buf,signal){
 }
 const transparentTile=Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNgYGBgAAAABQABeqhXUAAAAABJRU5ErkJggg=='),c=>c.charCodeAt(0)).buffer
 export const detailed=new Set()
+export const sentinelTiles=new Set()
 maplibregl.addProtocol('atlas',async ({url},abort)=>{
  const [kind,...args]=url.substring(8).split('/'),[z,x,y]=args.map(Number)
+ if(kind==='sentinel'){
+  const key=args.join('/')
+  const r=await fetch(base+'data/charts/sentinel/'+key,{signal:abort.signal})
+  if(!r.ok)throw Error('Sentinel tile unavailable')
+  const data=await r.arrayBuffer()
+  if(sentinelTiles.size>4096)sentinelTiles.clear()
+  if(r.headers.get('content-type')?.includes('webp'))sentinelTiles.add(key)
+  else sentinelTiles.delete(key)
+  return {data}
+ }
  if(kind==='naip'||kind==='imageryHD'){
   if(z>=15&&orthos.some(({bounds:[w,s,e,n]})=>{
    const size=2**z,lat=r=>Math.atan(Math.sinh(Math.PI*(1-2*r/size)))*180/Math.PI
@@ -205,12 +225,18 @@ if(offline){
    layout:{'text-font':[nation?'Noto Sans Bold':'Noto Sans Regular'],'text-field':['get','title'],'text-size':nation?14:12,'text-padding':8},
    paint:{'text-color':'#203949','text-halo-color':'#fffff2','text-halo-width':1.5}})))
  style.layers.find(l=>l.id==='imagery').minzoom=5
+ if(products.sentinel){
+  style.sources.sentinel={type:'raster',minzoom:8,maxzoom:14,tileSize:256,tiles:['atlas://sentinel/{z}/{x}/{y}']}
+  style.layers.splice(style.layers.findIndex(l=>l.id==='imageryHD'),0,
+   {id:'sentinel',type:'raster',source:'sentinel',minzoom:7,layout:transparent,paint:{'raster-fade-duration':100}})
+ }
 }
 
 for(const {id,bounds:[w,s,e,n]} of orthos){
  const key='ortho-'+id
  // Nudge the edge inward to avoid rounding into an unavailable adjacent tile.
  style.sources[key]={type:'raster',tileSize:512,minzoom:14,maxzoom:17,
-  bounds:[w+1e-9,s+1e-9,e-1e-9,n-1e-9],tiles:[base+'data/ortho/'+id+'/{z}/{x}/{y}.jpg'],attribution:'USDA NAIP'}
+  bounds:[w+1e-9,s+1e-9,e-1e-9,n-1e-9],tiles:[base+(id==='eham-2026'?'data/charts/':'data/ortho/')+id+'/{z}/{x}/{y}.jpg'],
+  attribution:id==='eham-2026'?'Samenwerkingsverband Beeldmateriaal · CC BY 4.0':'USDA NAIP'}
  style.layers.push({id:key,type:'raster',source:key,minzoom:14,layout:transparent,paint:{'raster-fade-duration':0}})
 }

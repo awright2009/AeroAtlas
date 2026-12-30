@@ -7,10 +7,10 @@ import {procedures} from './procedures.js'
 import {geometry,runways} from './runways.js?v=pairs'
 import {base as dataBase,getData} from './endpoints.js'
 import {airspace} from './airspace.js?v=shelves2'
-import {references} from './references.js?v=pairs'
-import {culture,hasCulture,closedSites} from './cultural.js?v=pairs'
+import {references} from './references.js?v=charts2613'
+import {culture,hasCulture,closedSites} from './cultural.js?v=points1'
 import {planner} from './flight.js?v=nav6'
-import {orthos,detailed,rasterLevel,layers,style,demSource,tile,sample,offline,origin} from './tiles.js?v=lukla2'
+import {orthos,sheets,products,sentinelTiles,detailed,rasterLevel,layers,style,demSource,tile,sample,offline,origin} from './tiles.js?v=charts2613'
 const $=q=>document.querySelector(q), $$=q=>[...document.querySelectorAll(q)]
 const icon=(name,size=18)=>'<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">'+icons[name].map(([tag,attr])=>'<'+tag+' '+Object.entries(attr).map(([k,v])=>k+'="'+v+'"').join(' ')+'/>').join('')+'</svg>'
 const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
@@ -372,7 +372,7 @@ function details(a,i){
  if(links){
   const active=popup
   const resize=()=>{if(active.isOpen())active.setLngLat(active.getLngLat())}
-  references(links,a.code).then(resize)
+  references(links,a.code,products.plates).then(resize)
   plates.menu(active.getElement().querySelector('.procLinks'),a.code).then(resize)
   active.getElement().querySelector('.runwayList')?.addEventListener('toggle',resize)
  }
@@ -518,6 +518,27 @@ const airborne=track(map,nav,spaces,sample,lookup,render,()=>({three:is3d,visibl
 const radio=localTraffic(map,$('#traffic'),()=>{if(panelName!=='traffic')panel('traffic');picker.scrollTop=0},()=>({three:is3d,scale:mode==='cultural'?1:exag}))
 $('#traffic').onclick=()=>panel(panelName==='traffic'?'':'traffic')
 const picker=$('#panel')
+let selectedSheet
+const sheetName=id=>id[0]+'-'+Number(id.slice(1))
+function chartPicker(){
+ if(!sheets.length)return ''
+ return '<label class="row">FAA enroute<select id="enroute"><option value="">Select a sheet</option>'+
+  ['H','L'].map(k=>'<optgroup label="'+(k==='H'?'High':'Low')+' altitude · CONUS">'+sheets.filter(s=>s.id[0]===k).map(s=>'<option value="'+s.id+'" '+(mode==='ifr'&&selectedSheet===s?'selected':'')+'>'+sheetName(s.id)+'</option>').join('')+'</optgroup>').join('')+
+  '</select></label><p class="caption">FAA · 24 Dec 2026 – 18 Feb 2027 · US sheets only. Check margins and insets.</p>'
+}
+function chooseSheet(sheet){
+ if(!sheet)return
+ if(map.getLayer('ifr-sheet'))map.removeLayer('ifr-sheet')
+ if(map.getSource('ifr-sheet'))map.removeSource('ifr-sheet')
+ selectedSheet=sheet
+ const [w,s,e,n]=sheet.bounds
+ map.addSource('ifr-sheet',{type:'raster',minzoom:3,maxzoom:sheet.maxzoom,tileSize:512,
+  bounds:[w+1e-8,s+1e-8,e-1e-8,n-1e-8],tiles:[dataBase+'data/charts/enroute-261224/'+sheet.id+'/{z}/{x}/{y}.webp']})
+ map.addLayer({id:'ifr-sheet',source:'ifr-sheet',type:'raster',paint:{'raster-fade-duration':0}},'sectional')
+ switchMap('ifr',false)
+ credits()
+ map.fitBounds([[w,s],[e,n]],{padding:45,duration:450})
+}
 function panel(kind){
  $('#traffic').setAttribute('aria-expanded',String(kind==='traffic'))
  if(kind!=='traffic')radio.dismiss()
@@ -529,7 +550,7 @@ function panel(kind){
  const title={traffic:'ADS-B traffic',settings:'Settings',layers:'Map layers',files:'Saved routes'}[kind]
  let b='<div class="title"><h2>'+title+'</h2><button id="exitPanel" aria-label="Close panel">'+icon('X')+'</button></div>'
  if(kind==='layers')b+='<div style="display:flex;gap:6px;margin:8px 0">'+['World','Alaska','Hawaii'].map(name=>'<button class="outlined" data-area="'+name+'">'+name+'</button>').join('')+'</div>'
- if(kind==='layers')b+=['terrain','imagery','sectional','cultural'].map((m,i)=>'<button data-base="'+m+'" class="item '+(mode===m?'active':'')+'">'+icon(['Mountain','Satellite','Map','Grid2x2'][i])+'<div class="body"><strong>'+['Terrain','Satellite','FAA sectional','Cultural'][i]+'</strong><small>'+['Elevation, roads and water','Blue Marble · Stored USGS and NAIP imagery',offline?'US incl. AK and HI · 29 Oct 2026':'Dallas–Fort Worth · 29 Oct 2026','Airfields · Roofs, taxiways and diagrams'][i]+'</small></div>'+(mode===m?icon('Check'):'')+'</button>').join('')+spaces.controls()+check('air','Airport markers',airOn)+check(navaids.id,navaids.label,navaids.on)+check(rnav.id,rnav.label,rnav.on)+check('obstacles','FAA obstacles',dof.on)+dof.controls()+'<p class="caption" id="dofNote">'+esc(dof.description())+'</p>'+check('retired','Show closed airports',closedOn)+check('grass','Show grass strips',grassOn)+check('private','Include private fields',privateOn)+check('flight','Flight path',flightOn)+check('names','Place names',labels)+check('lines','Latitude / longitude grid',grid)+'<p class="caption">The FAA edition is fixed. Check for gaps along sheet edges. Airport symbols and route lines are independent overlays.</p>'
+ if(kind==='layers')b+=['terrain','imagery','sectional','cultural'].map((m,i)=>'<button data-base="'+m+'" class="item '+(mode===m?'active':'')+'">'+icon(['Mountain','Satellite','Map','Grid2x2'][i])+'<div class="body"><strong>'+['Terrain','Satellite','FAA sectional','Cultural'][i]+'</strong><small>'+['Elevation, roads and water',products.sentinel?'Sentinel-2 · local coverage · USGS and aerial detail':'Blue Marble · Stored USGS and NAIP imagery',offline?'US incl. AK and HI · '+layers.sectional.effective:'Dallas–Fort Worth · 29 Oct 2026','Airfields · Roofs, taxiways and diagrams'][i]+'</small></div>'+(mode===m?icon('Check'):'')+'</button>').join('')+chartPicker()+spaces.controls()+check('air','Airport markers',airOn)+check(navaids.id,navaids.label,navaids.on)+check(rnav.id,rnav.label,rnav.on)+check('obstacles','FAA obstacles',dof.on)+dof.controls()+'<p class="caption" id="dofNote">'+esc(dof.description())+'</p>'+check('retired','Show closed airports',closedOn)+check('grass','Show grass strips',grassOn)+check('private','Include private fields',privateOn)+check('flight','Flight path',flightOn)+check('names','Place names',labels)+check('lines','Latitude / longitude grid',grid)+'<p class="caption">The FAA edition is fixed. Check for gaps along sheet edges. Airport symbols and route lines are independent overlays.</p>'
  if(kind==='settings')b+=menuBtn('log','Route','Aircraft & navigation log')+'<label class="row">3D relief ×<input type="number" id="exag" min="1" max="4" step=".1" value="'+exag+'"></label>'+menuBtn('files','FolderOpen','Saved routes')+menuBtn('load','Upload','Import route')+menuBtn('home','Mountain','Lake Tahoe example')+menuBtn('dfw','Map','Dallas–Fort Worth example')+'<p class="caption">Distances use great-circle calculations. Courses are true. Times use the nav log and assume steady conditions per leg. Coordinates use WGS84 latitude, longitude.</p><p class="caption">Experimental viewer only. Never use for flight navigation. Terrain may be exaggerated.</p>'
  if(kind==='files')b+=saved.map((s,i)=>'<div class="row"><button class="item" data-open="'+i+'"><div class="body"><strong>'+esc(s.title)+'</strong><small>'+(Number.isFinite(s.distance)?s.distance:total(s.waypoints)).toFixed(1)+' NM</small></div></button><button class="tiny" data-delete="'+i+'" aria-label="Delete route">'+icon('Trash2',16)+'</button></div>').join('')+(!saved.length?'<p class="empty">No routes saved in this browser.</p>':'')+menuBtn('load','Upload','Import route')+menuBtn('home','Mountain','Lake Tahoe example')+menuBtn('dfw','Map','Dallas–Fort Worth example')
  if(offline&&kind==='layers')b+='<p id="capacity" class="caption">Checking local coverage…</p>'
@@ -560,6 +581,7 @@ picker.onclick=e=>{
  }
 }
 picker.onchange=({target:t})=>{
+ if(t.id==='enroute'){if(t.value)chooseSheet(sheets.find(s=>s.id===t.value));else switchMap('terrain');return}
  if(t.dataset.dofBand!=null){closePop();dof.band(+t.dataset.dofBand,t.checked);return}
  if(t.id==='airspace'||t.id.startsWith('space')){closePop();spaces.toggle(t);return}
  switch(t.id){
@@ -578,13 +600,14 @@ picker.onchange=({target:t})=>{
 }
 const inChart=a=>{if(offline)return true;let [w,s,e,n]=layers.sectional.bounds;return a.lon>w&&a.lon<e&&a.lat>s&&a.lat<n}
 function visibility(){
+ if(map.getLayer('ifr-sheet'))map.setLayoutProperty('ifr-sheet','visibility',mode==='ifr'?'visible':'none')
  for(const layer of style.layers){
   let on=true
   if(['imagery','sectional'].includes(layer.id))on=layer.id===mode
   if(layer.type==='symbol')on=labels
   if(offline&&mode==='imagery'&&layer.type!=='symbol')on=['background','imagery'].includes(layer.id)
   if(mode==='cultural')on=['background','world','imagery'].includes(layer.id)
-  if(layer.id==='earth')on=['imagery','cultural'].includes(mode)
+  if(layer.id==='earth'||layer.id==='sentinel')on=['imagery','cultural'].includes(mode)
   if(layer.id.startsWith('ortho-')||['imageryHD','naipHD'].includes(layer.id))on=offline&&(mode==='imagery'||mode==='cultural')
   if(map.getLayer(layer.id))map.setLayoutProperty(layer.id,'visibility',on?'visible':'none')
  }
@@ -626,7 +649,7 @@ function switchMap(m,move=true){
   map.easeTo({center:[-97.05,32.9],zoom:Math.max(8.5,initialZoom()-.07),bearing:0,duration:750})
  }else if(was==='sectional'&&m!=='cultural'&&lastView&&move&&inChart(current()))map.easeTo({...lastView,pitch:is3d?+$('#angle').value:0,duration:650})
  if(m!=='sectional')lastView=null
- if(m==='sectional')toast(offline?'FAA · US only · 29 Oct – 24 Dec 2026':'Dallas–Fort Worth · FAA sample · 29 Oct – 24 Dec 2026')
+ if(m==='sectional')toast(offline?'FAA · US only · '+layers.sectional.effective+' – '+layers.sectional.expires:'Dallas–Fort Worth · FAA sample · 29 Oct – 24 Dec 2026')
  $$('[data-map]').forEach(b=>b.classList.toggle('active',b.dataset.map===mode))
  if(panelName==='layers')panel('layers');readout(current())
  credits()
@@ -637,12 +660,16 @@ function refreshDate(){
  if(!el)return
  const {lat,lng}=map.getCenter()
  const area=map.getZoom()>=14&&orthos.find(({bounds:[w,s,e,n]})=>lng>=w&&lng<e&&lat>s&&lat<=n)
- if(area&&['imagery','cultural'].includes(mode)&&map.isSourceLoaded('ortho-'+area.id)){
+ if(area&&['imagery','cultural'].includes(mode)&&map.getSource('ortho-'+area.id)&&map.isSourceLoaded('ortho-'+area.id)){
   dateKey=''
-  el.textContent='NAIP · '+area.date+' · '+area.resolution+' m'
+  el.textContent=(area.id==='eham-2026'?'Samenwerkingsverband Beeldmateriaal · CC BY 4.0 · ':'NAIP · ')+area.date+' · '+area.resolution+' m'
   return
  }
  if(map.getZoom()<14.5||!detailed.has(tile(lat,lng,16).join('/'))){
+  const level=Math.min(14,Math.max(8,Math.round(map.getZoom()+1)))
+  if(products.sentinel&&map.getZoom()>=7&&sentinelTiles.has(tile(lat,lng,level).join('/'))){
+   dateKey='';el.textContent='ESA WorldCover · Copernicus Sentinel-2 · 2021 composite · CC BY 4.0';return
+  }
   dateKey='';el.textContent=lng>=-126&&lng<=-66&&lat>=24&&lat<=50?'USGS · Dates vary':'Blue Marble · Overview';return
  }
  const key=Math.round(lng*20037508.342789244/180)+'/'+Math.round(Math.asinh(Math.tan(lat*Math.PI/180))*6378137)
@@ -662,11 +689,11 @@ function refreshDate(){
 }
 map.on('movestart',()=>{dateKey='';clearTimeout(dateTimer);if($('#photoDate'))$('#photoDate').textContent='USGS · Dates vary'})
 map.on('moveend',refreshDate)
-map.on('sourcedata',e=>{if(e.sourceId==='naipHD'&&!map.isMoving())refreshDate()})
+map.on('sourcedata',e=>{if(['naipHD','sentinel','ortho-eham-2026'].includes(e.sourceId)&&!map.isMoving())refreshDate()})
 map.on('idle',refreshDate)
 function credits(){
  dateKey='';queueMicrotask(refreshDate)
- $('#source').innerHTML=(offline?(new URL(dataBase).origin===location.origin?'Local · ':'')+'Natural Earth · NOAA ETOPO · USGS 3DEP · <span title="produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.">Copernicus GLO-30</span> · ':'')+(mode==='sectional'?(offline?'FAA · 29 OCT 2026 · ':'FAA · DFW 29 OCT 2026 · '):['imagery','cultural'].includes(mode)?'<strong id="photoDate">USGS · Dates vary</strong> · ':'')+'<a href="https://openfreemap.org/" target="_blank">OpenFreeMap</a> · <a href="https://www.openmaptiles.org/" target="_blank">OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap</a> · <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank">Mapzen</a>'
+ $('#source').innerHTML=(offline?(new URL(dataBase).origin===location.origin?'Local · ':'')+'Natural Earth · NOAA ETOPO · USGS 3DEP · <span title="produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.">Copernicus GLO-30</span> · ':'')+(mode==='ifr'?'FAA '+sheetName(selectedSheet.id)+' · 24 Dec 2026 – 18 Feb 2027 · ':mode==='sectional'?(offline?'FAA · '+layers.sectional.effective+' – '+layers.sectional.expires+' · ':'FAA · DFW 29 OCT 2026 · '):['imagery','cultural'].includes(mode)?'<strong id="photoDate">USGS · Dates vary</strong> · ':'')+'<a href="https://openfreemap.org/" target="_blank">OpenFreeMap</a> · <a href="https://www.openmaptiles.org/" target="_blank">OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap</a> · <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank">Mapzen</a>'
 }
 function mode3(on){
  is3d=on;spaces.mode(on)
