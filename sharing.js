@@ -163,8 +163,14 @@ export function sharing(box,update){
   update([]);feedState.textContent=''
   if(watch.checked&&!document.hidden)poll()
  }
- watch.onchange=change
+ try{watch.checked=localStorage.getItem('atlas-watch')!=='false'}catch{}
+ watch.onchange=()=>{
+  try{localStorage.setItem('atlas-watch',String(watch.checked))}catch{}
+  change()
+ }
  document.addEventListener('visibilitychange',change)
- addEventListener('pagehide',()=>{watch.checked=false;change();reset()})
+ addEventListener('pagehide',()=>{clearTimeout(timer);reading?.abort();reading=null;reset()})
+ addEventListener('pageshow',e=>{if(e.persisted)change()})
+ poll()
  return {observe,reset}
 }

@@ -1,5 +1,5 @@
 import * as deployment from './config.js'
-import {sharing} from './sharing.js'
+import {sharing} from './sharing.js?v=share2'
 import {listen,receiverURL} from './stratux.js'
 import {inspector} from './tracking.js?v=share1'
 import {camera,trafficPoint} from './projection.js'
@@ -38,7 +38,7 @@ export function localTraffic(map,button,open,settings){
  reset()
  let session,registry,local=[],frameCount,remote=[],feed
  if(deployment.shareTraffic===true&&location.protocol==='https:'){
-  box.querySelector('.rxLocal').outerHTML='<label class="rxChoice"><input type="checkbox" class="rxWatch"> Show shared traffic</label><p class="rxFeed"></p>'
+  box.querySelector('.rxLocal').outerHTML='<label class="rxChoice"><input type="checkbox" class="rxWatch" checked> Show shared traffic</label><p class="rxFeed"></p>'
   connect.insertAdjacentHTML('beforebegin','<label class="rxChoice"><input type="checkbox" class="rxShare" checked> Share aircraft when connected</label><small>Public for 20 seconds after last report. Aircraft IDs, positions and flight data may reveal your general area. Uncheck for local only.</small><p class="rxSend" role="status"></p>')
   feed=sharing(box,targets=>{
    remote=targets
@@ -103,7 +103,8 @@ export function localTraffic(map,button,open,settings){
     list.append(row)
     rows.set(id,row)
    }
-   const text=[t.shared?'Shared':'',label,t.name?t.id:'',typeName(key),info,!placed?'No fix':!Number.isFinite(t.ft)?'Altitude unknown · 2D only':''].filter(Boolean).join(' · ')
+   row.classList.toggle('shared',!!t.shared)
+   const text=[label,t.name?t.id:'',typeName(key),info,!placed?'No fix':!Number.isFinite(t.ft)?'Altitude unknown · 2D only':''].filter(Boolean).join(' · ')
    if(row.dataset.type!==key||row.lastChild?.textContent!==text){
     row.dataset.type=key
     row.innerHTML=silhouette(key)
@@ -131,7 +132,7 @@ export function localTraffic(map,button,open,settings){
    const {el}=marker
    el.classList.toggle('shared',!!t.shared)
    el.setAttribute('aria-label','Show aircraft '+label)
-   el.lastChild.textContent=(t.shared?'Shared · ':'')+label+(t.track==null?' · TRK ?':'')+(info?'\n'+info:'')
+   el.lastChild.textContent=label+(t.track==null?' · TRK ?':'')+(info?'\n'+info:'')
   }
   for(const [id,row] of rows)if(!heard.has(id)){row.remove();rows.delete(id)}
   for(const [id,m] of markers)if(!visible.has(id)){m.el.remove();markers.delete(id)}
