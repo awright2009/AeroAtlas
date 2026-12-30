@@ -112,7 +112,7 @@ export function sheets(esc,route,lines,p,departure,utc,issues,total){
    text(x+9,499,k,7,'#c0e5fa',true,'start')
    text(x+9,513,v,11,white,true,'start')
   })
-  text(2,532,'WCA  + right / − left     •     Var and Dev  + east / − west     •     Altitude ft MSL     •     Speed kt     •     Time h:mm     •     Fuel US gal',8,navy,true,'start')
+  text(2,532,'WCA  + right / − left     •     VAR − east / + west   •   DEV + east / − west     •     Altitude ft MSL     •     Speed kt     •     Time h:mm     •     Fuel US gal',8,navy,true,'start')
   text(2,544,'Headings apply to connecting segments. Experimental estimates. Verify before flight.',8,muted,false,'start')
   text(2,556,[...new Set(issues.map(x=>x.replace(/^Leg \d+ · /,'')))].join('  •  '),8,'#a0341c',true,'start',738)
   return '<section>'+svg+'</svg></section>'

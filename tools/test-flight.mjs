@@ -1,4 +1,4 @@
-import {calculate} from '../flight.js'
+import {calculate,variationCorrection} from '../flight.js'
 import {model} from '../vendor/geomag.js'
 import assert from 'node:assert/strict'
 const field=model(new Date('2025-01-01T00:00:00Z'))
@@ -12,6 +12,14 @@ const near=(a,b)=>assert.ok(Math.abs(a-b)<.0001,[a,b])
 const calm=calc({})
 near(calm.hours,1);near(calm.tas,100);near(calm.burn,10)
 assert.equal(calm.mh,null)
+assert.equal(calm.ch,null)
+for(const [decl,mh] of [[10,350],[-10,10],[0,0]]){
+ near(variationCorrection(decl),-decl)
+ for(const deviation of [undefined,0]){
+  const result=calc({variation:decl,deviation})
+  near(result.mh,mh);near(result.ch,mh)
+ }
+}
 const cross=calc({from:90,wind:50,variation:10,deviation:-3})
 near(cross.wca,30);near(cross.gs,Math.sqrt(7500));near(cross.mh,20);near(cross.ch,23)
 near(calc({wind:20,from:0}).gs,80)

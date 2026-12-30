@@ -1,5 +1,5 @@
 import {phases,descentLimits} from './phases.js?v=wp2'
-import {sheets} from './navprint.js?v=svglog'
+import {sheets} from './navprint.js?v=nav6'
 import {wall,instants,stamp,aloft,types,performance,calibration} from './planning.js'
 import {model} from './vendor/geomag.js'
 const r=Math.PI/180, wrap=n=>(n%360+360)%360
@@ -25,7 +25,7 @@ export function calculate({dir,nm},a,p){
  const error=nm<.00001?'Same fix':unavailable?'Outside POH table · enter IAS, correction and flow':cas<=0||mach>=1?'Check CAS':wind&&!Number.isFinite(a.from)?'Wind direction needed':Math.abs(cross)>tas?'Crosswind exceeds TAS':''
  const wca=Math.asin(cross/tas)/r,gs=tas*Math.cos(wca*r)-wind*Math.cos(angle)
  const th=wrap(dir+wca),mh=a.variation==null?null:wrap(th-a.variation)
- const ch=mh==null||a.deviation==null?null:wrap(mh-a.deviation)
+ const ch=mh==null?null:wrap(mh-(a.deviation??0))
  const hours=nm/gs,burn=hours*flow
  return {nm,dir,flow,ias,cas,tas,gs,wca,th,mh,ch,hours,burn,error:error||(gs>.001?'':'No forward progress')}
 }
@@ -47,6 +47,9 @@ const clean=(data,base={})=>{
 }
 const num=(v,n=1)=>Number.isFinite(v)?v.toFixed(n):'—'
 export const signed=(v,n=1)=>Number.isFinite(v)?(+v.toFixed(n)>0?'+':'')+(+v.toFixed(n)||0).toFixed(n):'—'
+// The saved value and WMM are east-positive declinations. Display the additive TH -> MH correction.
+export const variationCorrection=v=>Number.isFinite(v)?-v:null
+const varText=row=>row.variation==null?'':row.modeled?signed(variationCorrection(row.variation)):(row.variation<0?'+':'')+variationCorrection(row.variation)
 export function variationCache(factory=model){
  const name='atlas-wmm2025-v1'
  let entries=new Map()
@@ -219,7 +222,7 @@ export function planner(getRoute,legs,render,esc,append,getData){
  const input=(k,obj,i=-1,ph='')=>{
   const type=k==='name'||k==='variation'?'text':k==='off'?'time':'number'
   const attrs=k==='variation'?'inputmode="decimal"':type==='number'?'step="any" min="'+limits[k][0]+'" max="'+limits[k][1]+'"':'maxlength="35"'
-  return '<input type="'+type+'" '+attrs+' data-key="'+k+'" data-row="'+i+'" aria-label="'+(i<0?'Aircraft':'Leg '+(i+1))+' '+k+'" placeholder="'+ph+'" value="'+esc(String(obj[k]??''))+'" '+(i<0&&k!=='off'?'required':'')+'>'
+  return '<input type="'+type+'" '+attrs+' data-key="'+k+'" data-row="'+i+'" aria-label="'+(i<0?'Aircraft':'Leg '+(i+1))+' '+k+'" placeholder="'+ph+'" value="'+esc(k==='variation'?varText(obj):String(obj[k]??''))+'" '+(i<0&&k!=='off'?'required':'')+'>'
  }
  const fields={name:'Aircraft',ias:'IAS · kt',correction:'CAS − IAS · kt',alt:'Cruise · ft MSL',flow:'Burn · GPH',usable:'Usable on board · gal',taxi:'Taxi · gal',reserve:'Reserve · min'}
  const cols=['Fixes','TC','Alt ft','PA ft','From °T','Wind kt','OAT °C','IAS','Δ CAS','CAS','TAS','WCA','TH','Var','MH','Dev','CH','NM','Left','GS','ETE','ETA Z','GPH','Gal','Left gal']
@@ -236,7 +239,7 @@ export function planner(getRoute,legs,render,esc,append,getData){
     return '<tr>'+cells.map(k=>k==='fix'?'<th>'+esc(route[i].code)+' → '+esc(route[i+1].code)+'</th>':limits[k]?'<td>'+input(k,a,i)+'</td>':'<td data-out="'+k+'"></td>').join('')+'</tr>'
    }).join('')+'</tbody></table></div><p id="logIssues"></p>'+
    '<p>With traffic patterns, course and headings describe the connecting segment. Distance, average GS, time and fuel include each turn segment using the same leg airspeed, altitude, wind and flow. Blue fields are editable. Blank IAS, correction and flow follow the selected profile. POH mode estimates IAS from interpolated KTAS. Manual IAS does not change modeled fuel flow. Enter the POH correction for each IAS and configuration. Pressure altitude defaults to the entered altitude and temperature defaults to ISA. Wind is from true north in knots and defaults to calm.</p>'+
-   '<p>WCA is positive right. Variation and compass deviation are positive east and negative west. WMM2025 estimates variation offline at each starting fix using the departure day (today if blank) and planned altitude. Clear a manual value to restore automatic variation. Fill variation refreshes estimates and keeps overrides. Enter deviation from the aircraft compass card. Times are h:mm. Fuel assumes steady flight per leg plus taxi and a reserve at aircraft flow (last leg flow in POH mode). Map climbs and descents are illustrative. No climb model, weather suitability or clearance checks.</p><p>Experimental estimates only · Verify aircraft data and all inputs before use. Save route to retain leg settings.</p>'
+   '<p>WCA is positive right. Add VAR to TH for MH (east −, west +). Subtract east deviation and add west deviation to obtain CH. Blank deviation assumes 0°. WMM2025 estimates variation offline at each starting fix using the departure day (today if blank) and planned altitude. Clear a manual value to restore automatic variation. Fill variation refreshes estimates and keeps overrides. Enter deviation from the aircraft compass card. Times are h:mm. Fuel assumes steady flight per leg plus taxi and a reserve at aircraft flow (last leg flow in POH mode). Map climbs and descents are illustrative. No climb model, weather suitability or clearance checks.</p><p>Experimental estimates only · Verify aircraft data and all inputs before use. Save route to retain leg settings.</p>'
   const plane=d.querySelector('#plane')
   plane.value=p.type||''
   const note=d.querySelector('#planeNote')
@@ -284,10 +287,10 @@ export function planner(getRoute,legs,render,esc,append,getData){
   d.querySelectorAll('tbody tr').forEach((tr,i)=>{
    const l=list[i],a=data[i]
    const mag=tr.querySelector('[data-key="variation"]')
-   mag.title=a.variation!=null?'Manual · clear to use WMM2025':l.row.modeled?'WMM2025 · automatic':'Enter variation manually'
-   if(document.activeElement!==mag&&mag.validity.valid)mag.value=l.row.variation==null?'':l.row.modeled?signed(l.row.variation):(a.variation>0?'+':'')+a.variation
+   mag.title='VAR correction (− east, + west) · ';mag.title+=a.variation!=null?'Manual · clear to use WMM2025':l.row.modeled?'WMM2025 · automatic':'Enter variation manually'
+   if(document.activeElement!==mag&&mag.validity.valid)mag.value=varText(l.row)
    if(l.row.variation==null&&!issues.includes('Variation unavailable. Enter manually.'))issues.push('Variation unavailable. Enter manually.')
-   const hints={alt:l.row.alt??p.alt,pa:l.row.alt??p.alt,ias:p.ias,correction:p.correction,wind:0,temp:num(15-.0019812*(a.pa??a.alt??p.alt)),flow:p.flow}
+   const hints={deviation:0,alt:l.row.alt??p.alt,pa:l.row.alt??p.alt,ias:p.ias,correction:p.correction,wind:0,temp:num(15-.0019812*(a.pa??a.alt??p.alt)),flow:p.flow}
    if(p.type&&l.error?.startsWith('Outside POH')){hints.ias=hints.flow=hints.correction='—'}
    else if(p.type){
     hints.ias=num(l.ias);hints.correction=num(l.cas-l.ias);hints.flow=num(l.flow,2)
@@ -313,7 +316,7 @@ export function planner(getRoute,legs,render,esc,append,getData){
    const out={dir:deg(l.dir),nm:num(l.nm),left:num(Math.max(0,left)),cas:l.error?'—':num(l.cas),tas:!l.error&&l.cas>0?num(l.tas):'—',eta,remaining:valid?num(fuel,2):'—'}
    if(!l.error)Object.assign(out,{wca:signed(l.wca),th:deg(l.th),mh:deg(l.mh),ch:deg(l.ch),gs:num(l.gs),ete:time(l.hours*60),burn:num(l.burn,2)})
    const value=k=>a[k]??hints[k]
-   lines.push({...out,alt:value('alt'),from:value('from'),wind:value('wind'),temp:value('temp'),ias:num(l.ias),flow:num(l.flow,2),variation:l.row.modeled?signed(l.row.variation):a.variation==null?'—':(a.variation>0?'+':'')+a.variation,dev:a.deviation==null?'':signed(a.deviation),source:l.manual?'Manual':l.weather?'GFS':'Calm'})
+   lines.push({...out,alt:value('alt'),from:value('from'),wind:value('wind'),temp:value('temp'),ias:num(l.ias),flow:num(l.flow,2),variation:varText(l.row)||'—',dev:signed(a.deviation??0),source:l.manual?'Manual':l.weather?'GFS':'Calm'})
    tr.querySelectorAll('[data-out]').forEach(td=>td.textContent=out[td.dataset.out]??'—')
   })
   const reserve=(p.type?(list.at(-1)?.flow??p.flow):p.flow)*p.reserve/60,required=trip+p.taxi+reserve
@@ -343,7 +346,7 @@ export function planner(getRoute,legs,render,esc,append,getData){
   }
   if(el.validity.valid){
    const obj=i<0?p:rows()[i]
-   if(k==='variation'&&el.value.trim())obj[k]=+el.value
+   if(k==='variation'&&el.value.trim())obj[k]=-Number(el.value)
    else if(k==='variation'||el.type==='number'&&!el.value)delete obj[k]
    else obj[k]=el.type==='number'?el.valueAsNumber:el.value
    if(i>=0)inputs.set(keys()[i],obj)

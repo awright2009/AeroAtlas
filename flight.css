@@ -65,12 +65,13 @@
 @media(max-width:850px){.lognav{flex-wrap:wrap}}
 #navprint{display:none}
 #logbook td input[data-key=variation]{width:65px}
-@page{size:letter landscape;margin:0.32in}
+@page{size:landscape;margin:0.32in}
+@page navlog{size:11in 8.5in;margin:0.32in}
 @media print{
  html:has(#logbook[open]),body:has(#logbook[open]){display:block!important;background:white;height:auto!important;overflow:visible!important;margin:0;padding:0}
  body:has(#logbook[open])>*:not(#navprint),#logbook::backdrop{display:none!important}
  body:has(#logbook[open]) #navprint{display:block;color:#111;font:8pt Arial,sans-serif;font-variant-numeric:tabular-nums;print-color-adjust:exact}
- #navprint section{break-inside:avoid}
+ #navprint section{page:navlog;break-inside:avoid}
  #navprint section+section{break-before:page}
  #navprint svg{display:block;width:100%;height:auto}
 }
