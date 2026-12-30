@@ -7,13 +7,24 @@ Open AeroAtlas in desktop Edge or Chrome on the computer with the receiver. Use 
 3. Check the valid frame count. Only aircraft with a recent global airborne position appear on the map. The list also shows aircraft with partial data. Pan to the reception area yourself. Silhouettes rotate with ground track. TRK ? means the symbol is upright because track is unknown. Speed is in knots, and altitude is pressure altitude in feet when available.
 4. Closing the panel keeps reception active and the radar button green. **Disconnect** clears the list, removes markers and releases USB. Leaving the page or unplugging also stops reception. The browser may remember device permission. Each new session still requires selection.
 
+## Stratux over Wi-Fi
+
+1. Start the local viewer and join the receiver's Wi-Fi network. Internet access is optional when the map library and viewer are installed locally.
+2. Open the ADS-B panel, choose **Stratux · Wi-Fi**, and click **Connect Stratux**. The default is 192.168.10.1. Enter a different private IPv4 address with an optional port if configured. Allow local network access if prompted.
+3. The tab opens one receive-only WebSocket to the receiver's [/traffic endpoint](https://github.com/cyoung/stratux/blob/master/main/managementinterface.go). It accepts text and binary JSON. A connected receiver may have no current contacts. If your HTTPS page blocks plain WebSockets, use the locally served HTTP viewer. No relay is required.
+4. Disconnect before changing receiver. An interrupted connection clears the session. Reconnect manually.
+
+In 3D, aircraft and selected trails follow each fix's reported pressure or GNSS altitude, scaled with the relief. These are display approximations. Pressure altitude can differ from geometric height. The overlay does not test terrain occlusion. Fixes without altitude appear in 2D only. A gap of 15 seconds or a missing altitude breaks the 3D trail. Aircraft orientation uses ground track when available and does not infer bank or pitch.
+
+Run `node tools/test-stratux.mjs` for simulated reports and local endpoint checks.
+
 ## Scope and privacy
 
-The receiver runs in the current tab and a dedicated worker. It requests no geolocation. No samples, aircraft identifiers, coordinates or track history are written to storage, included in flight plans or sent to a server. There is no feed, lookup, forwarding or crowd sharing. The normal map still loads its configured resources. Only grant USB access to a trusted copy of the app.
+Reception runs in the current tab. USB decoding uses a dedicated worker. It requests no geolocation. No samples, aircraft identifiers, coordinates or track history are written to storage, included in flight plans or sent to a server. There is no remote aircraft lookup, forwarding or crowd sharing. The normal map still loads its configured resources. Only grant USB access to a trusted copy of the app.
 
-The receiver tunes 1090 MHz at 2 million complex samples per second and requests 40 dB gain. It checks direct DF17 frames with CRC, decodes identification, airborne barometric position (type codes 9–18 with Q-bit altitude when available) and ground velocity. Global CPR needs even and odd reports from the same address less than 10 seconds apart. Positions and motion expire after 15 seconds, aircraft after 60. Frame counts include other valid DF17 types. See [airborne position](https://mode-s.org/1090mhz/content/ads-b/3-airborne-position.html) and [velocity](https://mode-s.org/1090mhz/content/ads-b/5-airborne-velocity.html).
+The USB receiver tunes 1090 MHz at 2 million complex samples per second and requests 40 dB gain. It checks direct DF17 frames with CRC, decodes identification, airborne barometric position (type codes 9–18 with Q-bit altitude when available) and ground velocity. Global CPR needs even and odd reports from the same address less than 10 seconds apart. Positions and motion expire after 15 seconds, aircraft after 60. Frame counts include other valid DF17 types. See [airborne position](https://mode-s.org/1090mhz/content/ads-b/3-airborne-position.html) and [velocity](https://mode-s.org/1090mhz/content/ads-b/5-airborne-velocity.html).
 
-Experimental reception only. Frames may be missed, erroneous or spoofed. No surface positions, 978 MHz UAT, MLAT, Stratux networking, HackRF or PlutoSDR support. Do not use for navigation or collision avoidance.
+Experimental reception only. Frames may be missed, erroneous or spoofed. The USB decoder does not process surface positions, 978 MHz UAT or MLAT. Stratux supplies its own decoded reports. Do not use for navigation or collision avoidance.
 
 ## Implementation
 

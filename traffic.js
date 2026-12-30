@@ -1,33 +1,72 @@
-import {inspector} from './tracking.js'
+import {listen,receiverURL} from './stratux.js'
+import {inspector} from './tracking.js?v=air4'
+import {camera,trafficPoint} from './projection.js'
+import {paint} from './airmodels.js'
 import {aircraftType,silhouette,typeName} from './aircraft.js'
 // Explicit, tab-local reception. No location permission, persistence or traffic service.
-export function localTraffic(map,button,open){
+export function localTraffic(map,button,open,settings){
  const box=document.createElement('div')
  box.className='receiver'
- box.innerHTML=`<strong>RTL-SDR · 1090 MHz</strong>
+ box.innerHTML=`<strong>Local traffic</strong>
  <p>Receive only · This tab only</p>
+ <label>Receiver<select class="rxMode"><option value="usb">RTL-SDR · WebUSB</option><option value="wifi">Stratux · Wi-Fi</option></select></label>
+ <label class="rxHost" hidden>Receiver IP address<input autocomplete="off" spellcheck="false" maxlength="21" value="192.168.10.1"></label>
  <button class="usb">Connect RTL-SDR</button>
  <p class="rxStatus" role="status"></p>
  <div class="rxCount"></div><div class="rxList"></div>
  <p>Experimental. Coverage can be incomplete. Do not use for navigation or collision avoidance.</p>`
  const connect=box.querySelector('.usb'),status=box.querySelector('.rxStatus')
  const count=box.querySelector('.rxCount'),list=box.querySelector('.rxList')
- const markers=new Map()
+ const markers=new Map(),rows=new Map()
  const details=inspector(map,box,open)
  box.dismiss=details.dismiss
  const available=isSecureContext&&navigator.usb&&window.Worker
- connect.disabled=!available
- status.textContent=available?'Disconnected. Choose one USB receiver to begin.':
-  isSecureContext?'WebUSB unavailable. Try desktop Chrome or Edge.':'WebUSB requires HTTPS or http://127.0.0.1/ on the receiver computer.'
- let session,registry
- function orient(el){
-  const track=el.dataset.track
-  el.firstChild.style.transform='rotate('+(track===''?0:Number(track)-map.getBearing())+'deg)'
+ const mode=box.querySelector('.rxMode'),host=box.querySelector('.rxHost')
+ if(!available)mode.value='wifi'
+ function reset(){
+  const wifi=mode.value==='wifi'
+  mode.disabled=host.firstElementChild.disabled=false
+  host.hidden=!wifi
+  connect.disabled=!wifi&&!available
+  connect.textContent=wifi?'Connect Stratux':'Connect RTL-SDR'
+  status.textContent=wifi?'Join the Stratux Wi-Fi network, then connect. Traffic stays on this device.':
+   available?'Disconnected. Choose one USB receiver to begin.':'WebUSB requires a supported browser on HTTPS or localhost.'
  }
- map.on('rotate',()=>{for(const m of markers.values())orient(m.getElement())})
+ mode.onchange=reset
+ reset()
+ let session,registry
+ // DOM buttons retain keyboard access and stay aligned with the trail even
+ // when the ground at the same coordinates is outside the viewport.
+ function draw(data){
+  const {three,scale}=settings()
+  const screen=three?camera(map,data,scale):null
+  details.project(screen)
+  for(const {el,target:t,key} of markers.values()){
+   const icon=el.firstChild
+   const point=three?trafficPoint(screen,t):map.project(t.pos)
+   el.hidden=!point
+   if(!point)continue
+   const [x,y]=three?point:[point.x,point.y]
+   el.style.transform='translate('+x+'px,'+y+'px) translate(-50%,-50%)'
+   const heading=t.track==null?0:t.track-map.getBearing()
+   if(three){
+    icon.style.transform=''
+    paint(icon,key,heading,map.getPitch())
+   }else{
+    if(el.dataset.type!==key||icon.dataset.mesh){
+     delete icon.dataset.mesh
+     icon.innerHTML=silhouette(key)
+    }
+    icon.style.transform='rotate('+heading+'deg)'
+   }
+   el.dataset.type=key
+  }
+ }
+ box.install=()=>map.addLayer({id:'receiver-traffic',type:'custom',renderingMode:'3d',
+  render(gl,args){draw(args.defaultProjectionData)}})
  function render(targets,frames){
   const now=performance.now(),visible=new Set()
-  list.replaceChildren()
+  const heard=new Set()
   for(const t of targets){
    if(now-t.seen>=60000)continue
    const key=aircraftType(t,registry)
@@ -35,11 +74,21 @@ export function localTraffic(map,button,open){
    const info=[t.ft!=null?t.ft.toLocaleString('en-US')+' ft':'',t.kt!=null?t.kt+' kt':''].filter(Boolean).join(' · ')
    const placed=t.pos&&now-t.fix<15000
    details.add(t,typeName(key))
-   const row=document.createElement('button')
-   row.onclick=()=>details.select(t.id)
-   row.innerHTML=silhouette(key)
-   row.append([label,t.name?t.id:'',typeName(key),info,placed?'':'No fix'].filter(Boolean).join(' · '))
-   list.append(row)
+   heard.add(t.id)
+   let row=rows.get(t.id)
+   if(!row){
+    row=document.createElement('button')
+    const id=t.id
+    row.onclick=()=>details.select(id)
+    list.append(row)
+    rows.set(id,row)
+   }
+   const text=[label,t.name?t.id:'',typeName(key),info,!placed?'No fix':!Number.isFinite(t.ft)?'Altitude unknown · 2D only':''].filter(Boolean).join(' · ')
+   if(row.dataset.type!==key||row.lastChild?.textContent!==text){
+    row.dataset.type=key
+    row.innerHTML=silhouette(key)
+    row.append(text)
+   }
    if(!placed)continue
    visible.add(t.id)
    let marker=markers.get(t.id)
@@ -51,28 +100,33 @@ export function localTraffic(map,button,open){
     el.onclick=e=>{e.stopPropagation();details.select(t.id)}
     el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el.click()}}
     el.innerHTML='<b></b><span></span>'
-    marker=new maplibregl.Marker({element:el}).setLngLat(t.pos).addTo(map)
+    el.style.cssText='position:absolute;left:0;top:0'
+    el.hidden=true
+    map.getCanvasContainer().append(el)
+    marker={el}
     markers.set(t.id,marker)
    }
-   marker.setLngLat(t.pos)
-   const el=marker.getElement()
-   if(el.dataset.type!==key){
-    el.dataset.type=key
-    el.firstChild.innerHTML=silhouette(key)
-   }
+   marker.target=t
+   marker.key=key
+   const {el}=marker
    el.setAttribute('aria-label','Show aircraft '+label)
-   el.dataset.track=t.track??''
-   orient(el)
    el.lastChild.textContent=label+(t.track==null?' · TRK ?':'')+(info?'\n'+info:'')
   }
-  for(const [id,m] of markers)if(!visible.has(id)){m.remove();markers.delete(id)}
+  for(const [id,row] of rows)if(!heard.has(id)){row.remove();rows.delete(id)}
+  for(const [id,m] of markers)if(!visible.has(id)){m.el.remove();markers.delete(id)}
   details.refresh()
-  count.textContent=frames==null?'':frames+' frames · '+list.childElementCount+' aircraft · '+visible.size+' plotted'
+  map.triggerRepaint()
+  count.textContent=frames==null?'':frames+(session?.socket?' reports · ':' frames · ')+list.childElementCount+' aircraft · '+visible.size+' fixes'
  }
  async function stop(s,message){
   if(!s||session!==s)return
   session=null
   clearInterval(s.timer)
+  clearTimeout(s.deadline)
+  if(s.socket){
+   s.socket.onopen=s.socket.onclose=s.socket.onerror=s.socket.onmessage=null
+   s.socket.close()
+  }
   s.worker?.terminate()
   s.resume?.()
   button.classList.remove('receiving')
@@ -81,8 +135,8 @@ export function localTraffic(map,button,open){
   render([])
   status.textContent=message
   try{await s.device?.close()}catch{}
-  connect.textContent='Connect RTL-SDR'
-  connect.disabled=false
+  reset()
+  status.textContent=message
  }
  navigator.usb?.addEventListener('disconnect',e=>{
   if(session?.device===e.device)stop(session,'Receiver unplugged.')
@@ -91,6 +145,31 @@ export function localTraffic(map,button,open){
  connect.onclick=async()=>{
   if(session)return stop(session,'Disconnected.')
   const s=session={pending:0}
+  mode.disabled=host.firstElementChild.disabled=true
+  if(mode.value==='wifi'){
+   let url
+   try{url=receiverURL(host.firstElementChild.value)}catch(e){return stop(s,e.message)}
+   const failed=()=>stop(s,'Stratux unavailable. Check Wi-Fi and the IP address. If blocked by HTTPS, open the local viewer at http://127.0.0.1/ and allow local network access.')
+   try{
+    const socket=s.socket=new WebSocket(url)
+    connect.textContent='Disconnect'
+    status.textContent='Connecting directly to Stratux…'
+    s.deadline=setTimeout(failed,10000)
+    socket.onerror=socket.onclose=failed
+    socket.onopen=()=>{
+     clearTimeout(s.deadline)
+     status.textContent='Stratux connected · Waiting for traffic'
+     button.classList.add('receiving')
+     if(!registry)import('./vendor/aircraft-types.js').then(m=>{registry=m.default}).catch(()=>{})
+    }
+    s.timer=listen(socket,(targets,count)=>{
+     if(session!==s)return
+     if(count)status.textContent=targets.length?'Receiving · Stratux':'Connected · No recent traffic'
+     render(targets,count)
+    })
+   }catch{failed()}
+   return
+  }
   connect.disabled=true
   status.textContent='Choose an RTL-SDR in the browser.'
   try{

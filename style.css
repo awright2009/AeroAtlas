@@ -145,3 +145,6 @@ footer{height:35px;color:#d6e5fb;gap:18px;padding:0 22px;font-size:11.5px;font-w
 .rxCard dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
 .rxBack{color:#115cbc;font-size:13px;font-weight:600}
 @media print{.rxTrail{display:none}}
+
+.rxTarget:is(:hover,:focus-visible) canvas{filter:drop-shadow(0 0 3px #ffcc56)!important}
+.receiver :is(select,input){display:block;box-sizing:border-box;width:100%;padding:8px;margin:4px 0 10px;background:white;color:#10243e;border:1px solid #becddd;border-radius:7px;font:inherit}

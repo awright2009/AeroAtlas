@@ -1,3 +1,4 @@
+import {camera} from './projection.js'
 import {applyPhases} from './phases.js?v=wp2'
 import {vertical} from './vertical.js?v=lukla2'
 import {profile,crossings,conflicts,avoid} from './profile.js?v=toc'
@@ -18,7 +19,7 @@ export function track(map,nav,spaces,sample,lookup,render,settings){
   if(!field||a.aid||Math.abs(field.lat-a.lat)>.01||Math.abs(field.lon-a.lon)>.01)return {...a,ft:null}
   return {...a,ft:field.ft}
  }
- function projection({mainMatrix:matrix,projectionTransition}){
+ function projection(data){
   const {three,visible,scale}=settings()
   const w=map.getCanvas().clientWidth,h=map.getCanvas().clientHeight,dpr=window.devicePixelRatio||1
   if(canvas.style.height!==h+'px'){canvas.style.height=h+'px'}
@@ -27,24 +28,7 @@ export function track(map,nav,spaces,sample,lookup,render,settings){
   }
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h)
   if(!three||map.getZoom()<6)return
-  const origin=(map.getCenter().lng+180)/360
-  const screen=({x,y,z})=>{
-   if(projectionTransition>0){
-    // Globe projection uses Earth-centered unit vectors even at city zooms.
-    const lng=(x-.5)*2*Math.PI,lat=Math.atan(Math.sinh(Math.PI*(1-2*y)))
-    const radius=1+z*2*Math.PI*Math.cos(lat)*scale
-    x=radius*Math.sin(lng)*Math.cos(lat)
-    y=radius*Math.sin(lat)
-    z=radius*Math.cos(lng)*Math.cos(lat)
-   }else{
-    x+=Math.round(origin-x)
-    z*=scale
-   }
-   const value=i=>matrix[i]*x+matrix[4+i]*y+matrix[8+i]*z+matrix[12+i]
-   const k=value(3)
-   if(k<=0)return null
-   return [(1+value(0)/k)*w/2,(1-value(1)/k)*h/2]
-  }
+  const screen=camera(map,data,scale)
   ctx.lineJoin='round';ctx.lineCap='round'
   spaces.volumes(ctx,screen,w,h,scale)
   if(!visible||!legs.length)return

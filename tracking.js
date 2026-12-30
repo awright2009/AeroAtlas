@@ -1,3 +1,4 @@
+import {trafficPoint} from './projection.js'
 // This index is identical for every receiver. Never send an observed address in a URL.
 let index,asOf
 export async function loadRegister(){
@@ -23,7 +24,7 @@ export function record(histories,t){
   histories.set(t.id,h)
  }
  h.current=t
- if(t.pos&&h.points.at(-1)?.time!==t.fix)h.points.push({time:t.fix,pos:t.pos})
+ if(t.pos&&h.points.at(-1)?.time!==t.fix)h.points.push({time:t.fix,pos:t.pos,ft:t.ft??null})
  return h
 }
 
@@ -43,7 +44,7 @@ export function inspector(map,box,open){
  canvas.className='rxTrail'
  canvas.setAttribute('aria-hidden','true')
  const ctx=canvas.getContext('2d')
- let selected,reg,loading
+ let selected,reg,loading,screen
  function draw(){
   const points=histories.get(selected)?.points
   if(!points)return
@@ -57,7 +58,9 @@ export function inspector(map,box,open){
   ctx.beginPath()
   let last,prev
   for(const p of points){
-   const xy=map.project(p.pos)
+   const projected=screen&&trafficPoint(screen,p)
+   if(screen&&!projected){last=prev=null;continue}
+   const xy=screen?{x:projected[0],y:projected[1]}:map.project(p.pos)
    if(!last||p.time-last.time>=15000||Math.abs(p.pos[0]-last.pos[0])>180)ctx.moveTo(xy.x,xy.y)
    else ctx.lineTo(xy.x,xy.y)
    last=p;prev=xy
@@ -80,7 +83,7 @@ export function inspector(map,box,open){
   const rows=[
    ['Registration',reg?.tail||(loading?'…':'Unavailable')],
    ['Callsign',t.name||'—'],['ICAO hex',t.id],
-   ['Pressure altitude',number(fresh?t.ft:null,'ft')],
+   [t.gnss?'GNSS altitude':'Pressure altitude',number(fresh?t.ft:null,'ft')],
    ['Ground speed',number(fresh?t.kt:null,'kt')],
    ['True track',fresh&&t.track!=null?(Math.round(t.track)%360)+'°':'—'],
    ['Vertical rate',number(fresh?t.fpm:null,'ft/min')],
@@ -96,7 +99,7 @@ export function inspector(map,box,open){
    dl.append(dt,dd)
   }
   card.querySelector('small').textContent=(reg?'FAA registry '+reg.asOf+' · ':'')+
-   (!last?'Waiting for a position':now-last.time>=15000?'Last known trail · No current fix':'Gold trail · Current session')
+   (!last?'Waiting for a position':now-last.time>=15000?'Last known trail · No current fix':'Gold trail · Current session · 3D uses reported altitude. Gaps indicate missing fixes or altitudes.')
   draw()
  }
  function select(id){
@@ -112,14 +115,14 @@ export function inspector(map,box,open){
   })
   if(!canvas.isConnected){
    map.getCanvas().after(canvas)
-   map.on('move',draw);map.on('resize',draw)
+
   }
   refresh()
  }
  function dismiss(){
   if(!selected)return
   selected=reg=null
-  map.off('move',draw);map.off('resize',draw)
+
   canvas.remove()
   canvas.width=0
   card.querySelector('dl').replaceChildren()
@@ -128,6 +131,6 @@ export function inspector(map,box,open){
   list.hidden=false
  }
  card.querySelector('button').onclick=dismiss
- return {select,refresh,dismiss,add(t,kind){record(histories,t).kind=kind},
+ return {select,refresh,dismiss,project(fn){screen=fn;draw()},add(t,kind){record(histories,t).kind=kind},
   clear(){dismiss();histories.clear()}}
 }

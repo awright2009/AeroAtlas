@@ -1,8 +1,8 @@
-import { localTraffic } from './traffic.js?v=3'
+import { localTraffic } from './traffic.js?v=air4'
 import {obstacles} from './obstacles.js?v=coords'
 import {installGlobe} from './globe.js'
 import {patterns} from './patterns.js?v=wp2'
-import {track} from './track.js?v=lukla2'
+import {track} from './track.js?v=air4'
 import {procedures} from './procedures.js'
 import {geometry,runways} from './runways.js?v=pairs'
 import {base as dataBase,getData} from './endpoints.js'
@@ -515,7 +515,7 @@ const check=(id,label,on)=>'<label class="row">'+label+'<input type="checkbox" i
 const spaces=airspace(map,check,esc,toast)
 const plates=procedures(map,esc,closePop,()=>{panel('');plan(false)},toast)
 const airborne=track(map,nav,spaces,sample,lookup,render,()=>({three:is3d,visible:flightOn,scale:mode==='cultural'?1:exag}))
-const radio=localTraffic(map,$('#traffic'),()=>{if(panelName!=='traffic')panel('traffic');picker.scrollTop=0})
+const radio=localTraffic(map,$('#traffic'),()=>{if(panelName!=='traffic')panel('traffic');picker.scrollTop=0},()=>({three:is3d,scale:mode==='cultural'?1:exag}))
 $('#traffic').onclick=()=>panel(panelName==='traffic'?'':'traffic')
 const picker=$('#panel')
 function panel(kind){
@@ -759,7 +759,7 @@ map.on('move',()=>{$('#north svg').style.transform='rotate('+(-map.getBearing())
 map.on('pitch',()=>{if(is3d){$('#angle').value=Math.round(map.getPitch());$('#pitch output').textContent=$('#angle').value+'°'}})
 map.on('moveend',()=>{if(map.getSource('flight')){draw();drawGrid()}})
 map.on('idle',()=>readout(readAt||current()))
-map.once('style.load',()=>{startLayers();airborne.install();visibility();render();drawGrid();scale();readout(current())})
+map.once('style.load',()=>{startLayers();airborne.install();radio.install();visibility();render();drawGrid();scale();readout(current())})
 credits();render();scale();readout(current())
 
 const sat=new URLSearchParams(location.search).get('satellite')
