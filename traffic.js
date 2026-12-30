@@ -1,14 +1,16 @@
+import * as deployment from './config.js'
+import {sharing} from './sharing.js'
 import {listen,receiverURL} from './stratux.js'
-import {inspector} from './tracking.js?v=air4'
+import {inspector} from './tracking.js?v=share1'
 import {camera,trafficPoint} from './projection.js'
 import {paint} from './airmodels.js'
 import {aircraftType,silhouette,typeName} from './aircraft.js'
-// Explicit, tab-local reception. No location permission, persistence or traffic service.
+// Only receiver callbacks may publish. Shared contacts are display-only.
 export function localTraffic(map,button,open,settings){
  const box=document.createElement('div')
  box.className='receiver'
- box.innerHTML=`<strong>Local traffic</strong>
- <p>Receive only · This tab only</p>
+ box.innerHTML=`<strong>ADS-B traffic</strong>
+ <p class="rxLocal">Local reception only</p>
  <label>Receiver<select class="rxMode"><option value="usb">RTL-SDR · WebUSB</option><option value="wifi">Stratux · Wi-Fi</option></select></label>
  <label class="rxHost" hidden>Receiver IP address<input autocomplete="off" spellcheck="false" maxlength="21" value="192.168.10.1"></label>
  <button class="usb">Connect RTL-SDR</button>
@@ -29,12 +31,21 @@ export function localTraffic(map,button,open,settings){
   host.hidden=!wifi
   connect.disabled=!wifi&&!available
   connect.textContent=wifi?'Connect Stratux':'Connect RTL-SDR'
-  status.textContent=wifi?'Join the Stratux Wi-Fi network, then connect. Traffic stays on this device.':
+  status.textContent=wifi?'Join the Stratux Wi-Fi network, then connect.':
    available?'Disconnected. Choose one USB receiver to begin.':'WebUSB requires a supported browser on HTTPS or localhost.'
  }
  mode.onchange=reset
  reset()
- let session,registry
+ let session,registry,local=[],frameCount,remote=[],feed
+ if(deployment.shareTraffic===true&&location.protocol==='https:'){
+  box.querySelector('.rxLocal').outerHTML='<label class="rxChoice"><input type="checkbox" class="rxWatch"> Show shared traffic</label><p class="rxFeed"></p>'
+  connect.insertAdjacentHTML('beforebegin','<label class="rxChoice"><input type="checkbox" class="rxShare" checked> Share aircraft when connected</label><small>Public for 20 seconds after last report. Aircraft IDs, positions and flight data may reveal your general area. Uncheck for local only.</small><p class="rxSend" role="status"></p>')
+  feed=sharing(box,targets=>{
+   remote=targets
+   if(targets.length&&!registry)import('./vendor/aircraft-types.js').then(m=>{registry=m.default}).catch(()=>{})
+   redraw()
+  })
+ }
  // DOM buttons retain keyboard access and stay aligned with the trail even
  // when the ground at the same coordinates is outside the viewport.
  function draw(data){
@@ -65,14 +76,23 @@ export function localTraffic(map,button,open,settings){
  box.install=()=>map.addLayer({id:'receiver-traffic',type:'custom',renderingMode:'3d',
   render(gl,args){draw(args.defaultProjectionData)}})
  function render(targets,frames){
+  local=targets;frameCount=frames
+  if(session)feed?.observe(targets)
+  redraw()
+ }
+ function redraw(){
   const now=performance.now(),visible=new Set()
+  const ids=new Set(local.map(t=>t.id))
+  const targets=local.concat(remote.filter(t=>!ids.has(t.id)&&now-t.fix<20000))
+  const frames=frameCount
+  details.pruneShared(new Set(targets.filter(t=>t.shared).map(t=>t.id)))
   const heard=new Set()
   for(const t of targets){
    if(now-t.seen>=60000)continue
    const key=aircraftType(t,registry)
    const label=t.name||t.id
    const info=[t.ft!=null?t.ft.toLocaleString('en-US')+' ft':'',t.kt!=null?t.kt+' kt':''].filter(Boolean).join(' · ')
-   const placed=t.pos&&now-t.fix<15000
+   const placed=t.pos&&now-t.fix<(t.shared?20000:15000)
    details.add(t,typeName(key))
    heard.add(t.id)
    let row=rows.get(t.id)
@@ -83,7 +103,7 @@ export function localTraffic(map,button,open,settings){
     list.append(row)
     rows.set(id,row)
    }
-   const text=[label,t.name?t.id:'',typeName(key),info,!placed?'No fix':!Number.isFinite(t.ft)?'Altitude unknown · 2D only':''].filter(Boolean).join(' · ')
+   const text=[t.shared?'Shared':'',label,t.name?t.id:'',typeName(key),info,!placed?'No fix':!Number.isFinite(t.ft)?'Altitude unknown · 2D only':''].filter(Boolean).join(' · ')
    if(row.dataset.type!==key||row.lastChild?.textContent!==text){
     row.dataset.type=key
     row.innerHTML=silhouette(key)
@@ -109,8 +129,9 @@ export function localTraffic(map,button,open,settings){
    marker.target=t
    marker.key=key
    const {el}=marker
+   el.classList.toggle('shared',!!t.shared)
    el.setAttribute('aria-label','Show aircraft '+label)
-   el.lastChild.textContent=label+(t.track==null?' · TRK ?':'')+(info?'\n'+info:'')
+   el.lastChild.textContent=(t.shared?'Shared · ':'')+label+(t.track==null?' · TRK ?':'')+(info?'\n'+info:'')
   }
   for(const [id,row] of rows)if(!heard.has(id)){row.remove();rows.delete(id)}
   for(const [id,m] of markers)if(!visible.has(id)){m.el.remove();markers.delete(id)}
@@ -120,6 +141,7 @@ export function localTraffic(map,button,open,settings){
  }
  async function stop(s,message){
   if(!s||session!==s)return
+  feed?.reset()
   session=null
   clearInterval(s.timer)
   clearTimeout(s.deadline)
@@ -144,6 +166,7 @@ export function localTraffic(map,button,open,settings){
  addEventListener('pagehide',()=>stop(session,'Disconnected.'))
  connect.onclick=async()=>{
   if(session)return stop(session,'Disconnected.')
+  feed?.reset()
   const s=session={pending:0}
   mode.disabled=host.firstElementChild.disabled=true
   if(mode.value==='wifi'){

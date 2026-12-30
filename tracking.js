@@ -19,6 +19,12 @@ export function registration(id){
 
 export function record(histories,t){
  let h=histories.get(t.id)
+ if(t.shared){
+  h={first:t.trail[0].time,points:t.trail,current:t}
+  histories.set(t.id,h)
+  return h
+ }
+ if(h?.current?.shared)h=null
  if(!h){
   h={first:t.seen,points:[]}
   histories.set(t.id,h)
@@ -81,6 +87,7 @@ export function inspector(map,box,open){
   card.querySelector('h3').textContent=[reg?.tail,t.name!==reg?.tail?t.name:''].filter(Boolean).join(' · ')||t.id
   card.querySelector('p').textContent=reg?[reg.year,reg.model||h.kind].filter(Boolean).join(' '):loading?'Reading local registry…':h.kind
   const rows=[
+   ['Source',t.shared?'Shared · unverified':'Local receiver'],
    ['Registration',reg?.tail||(loading?'…':'Unavailable')],
    ['Callsign',t.name||'—'],['ICAO hex',t.id],
    [t.gnss?'GNSS altitude':'Pressure altitude',number(fresh?t.ft:null,'ft')],
@@ -99,7 +106,7 @@ export function inspector(map,box,open){
    dl.append(dt,dd)
   }
   card.querySelector('small').textContent=(reg?'FAA registry '+reg.asOf+' · ':'')+
-   (!last?'Waiting for a position':now-last.time>=15000?'Last known trail · No current fix':'Gold trail · Current session · 3D uses reported altitude. Gaps indicate missing fixes or altitudes.')
+   (!last?'Waiting for a position':now-last.time>=15000?'Last known trail · No current fix':t.shared?'Shared trail · Recent reports only':'Gold trail · Current session · 3D uses reported altitude. Gaps indicate missing fixes or altitudes.')
   draw()
  }
  function select(id){
@@ -132,5 +139,11 @@ export function inspector(map,box,open){
  }
  card.querySelector('button').onclick=dismiss
  return {select,refresh,dismiss,project(fn){screen=fn;draw()},add(t,kind){record(histories,t).kind=kind},
+  pruneShared(active){
+   for(const [id,h] of histories)if(h.current.shared&&!active.has(id)){
+    if(selected===id)dismiss()
+    histories.delete(id)
+   }
+  },
   clear(){dismiss();histories.clear()}}
 }

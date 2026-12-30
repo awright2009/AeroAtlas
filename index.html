@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="x-dns-prefetch-control" content="off"><link rel="icon" href="favicon.svg" type="image/svg+xml"><title>AeroAtlas · Flight planner</title>
-<link rel="stylesheet" href="vendor/maplibre.css"><link rel="stylesheet" href="style.css?v=air4">
+<link rel="stylesheet" href="vendor/maplibre.css"><link rel="stylesheet" href="style.css?v=share1">
 <script src="vendor/maplibre.js"></script><script src="vendor/icons.js"></script>
 <link rel="stylesheet" href="flight.css?v=nav6"><link rel="stylesheet" href="references.css"><link rel="stylesheet" href="vertical.css?v=wp2"></head>
 <body>
@@ -15,7 +15,7 @@
     <button id="maps"><i data-i="Layers3"></i><span>Layers</span></button>
     <b></b>
     <div class="modes"><button id="flat" class="selected">2D</button><button id="tilt"><i data-i="Box"></i>3D</button></div>
-    <button id="traffic" title="Local ADS-B traffic" aria-label="Local ADS-B traffic" aria-expanded="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="5"/><path d="M12 12 19 5"/><circle cx="7" cy="16" r="1" fill="currentColor"/></svg><span>ADS-B</span></button>
+    <button id="traffic" title="ADS-B traffic" aria-label="ADS-B traffic" aria-expanded="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="5"/><path d="M12 12 19 5"/><circle cx="7" cy="16" r="1" fill="currentColor"/></svg><span>ADS-B</span></button>
     <button id="settings" aria-label="Map settings"><i data-i="Settings"></i></button>
   </div>
 </header>
@@ -51,7 +51,7 @@
  <div id="scale"></div>
 </footer>
 <input type="file" id="import" accept=".json" hidden>
-<script type="module" src="app.js?v=nav6"></script>
+<script type="module" src="app.js?v=share1"></script>
 <dialog id="gpsDialog" aria-labelledby="gpsTitle">
  <form id="gpsForm">
   <div class="vpHead"><strong id="gpsTitle">Add GPS waypoint</strong><button type="button" id="gpsClose" aria-label="Close GPS waypoint">✕</button></div>

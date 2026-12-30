@@ -1,0 +1,34 @@
+[Unit]
+Description=AeroAtlas ephemeral ADS-B feed
+After=local-fs.target
+[Service]
+DynamicUser=yes
+Group=apache
+RuntimeDirectory=atlas-adsb
+RuntimeDirectoryMode=0750
+UMask=0007
+EnvironmentFile=/etc/atlas-adsb.env
+ExecStart=/opt/atlas-adsb/venv/bin/python -IB /opt/atlas-adsb/feed.py
+Restart=on-failure
+RestartSec=5
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+LimitCORE=0
+LimitNOFILE=128
+MemoryMax=80M
+CPUQuota=30%
+TasksMax=12
+LogRateLimitIntervalSec=60
+LogRateLimitBurst=6
+[Install]
+WantedBy=multi-user.target

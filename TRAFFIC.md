@@ -1,4 +1,4 @@
-# Local ADS-B receiver
+# ADS-B receivers and shared traffic
 
 Open AeroAtlas in desktop Edge or Chrome on the computer with the receiver. Use [loopback](http://127.0.0.1/) or a trusted HTTPS site. An ordinary HTTP LAN address can display the map but cannot use WebUSB. See [WebUSB browser requirements](https://developer.mozilla.org/en-US/docs/Web/API/WebUSB_API).
 
@@ -20,7 +20,13 @@ Run `node tools/test-stratux.mjs` for simulated reports and local endpoint check
 
 ## Scope and privacy
 
-Reception runs in the current tab. USB decoding uses a dedicated worker. It requests no geolocation. No samples, aircraft identifiers, coordinates or track history are written to storage, included in flight plans or sent to a server. There is no remote aircraft lookup, forwarding or crowd sharing. The normal map still loads its configured resources. Only grant USB access to a trusted copy of the app.
+Reception runs in the current tab. USB decoding uses a dedicated worker. Only grant USB access to a trusted copy of the app.
+
+On HTTPS sites with [sharing enabled](server/adsb/README.md), **Share aircraft when connected** defaults on. Uncheck it before connecting to keep reception local. The browser remembers your choice when local storage is available. Turning it off stops uploads. Existing public reports age out after 20 seconds without updates.
+
+Once an aircraft moves plausibly, the tab posts fresh local aircraft positions about every five seconds. Reports include ICAO address, position, altitude, speed, track, fix age, altitude source and emitter category. Raw radio samples, receiver address, callsign and device GPS stay local. Public aircraft positions and their estimated center can reveal the approximate reception area. Other viewers can record them.
+
+**Show shared traffic** defaults off. Enable it to see unverified shared aircraft in purple. Local fixes take precedence. Shared aircraft never enter the upload path. A source is limited to 64 aircraft within 75 NM of the initial group's estimated center. A single outlier can suppress the entire group, including legitimate distant aircraft. Receivers sharing a public IP or IPv6 /64 share the same limits.
 
 The USB receiver tunes 1090 MHz at 2 million complex samples per second and requests 40 dB gain. It checks direct DF17 frames with CRC, decodes identification, airborne barometric position (type codes 9–18 with Q-bit altitude when available) and ground velocity. Global CPR needs even and odd reports from the same address less than 10 seconds apart. Positions and motion expire after 15 seconds, aircraft after 60. Frame counts include other valid DF17 types. See [airborne position](https://mode-s.org/1090mhz/content/ads-b/3-airborne-position.html) and [velocity](https://mode-s.org/1090mhz/content/ads-b/5-airborne-velocity.html).
 
