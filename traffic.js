@@ -4,6 +4,7 @@ import {listen,receiverURL} from './stratux.js'
 import {inspector} from './tracking.js?v=share1'
 import {camera,trafficPoint} from './projection.js'
 import {paint} from './airmodels.js'
+import {displayed,updateMotion} from './motion.js'
 import {aircraftType,silhouette,typeName} from './aircraft.js'
 // Only receiver callbacks may publish. Shared contacts are display-only.
 export function localTraffic(map,button,open,settings){
@@ -16,7 +17,7 @@ export function localTraffic(map,button,open,settings){
  <button class="usb">Connect RTL-SDR</button>
  <p class="rxStatus" role="status"></p>
  <div class="rxCount"></div><div class="rxList"></div>
- <p>Experimental. Coverage can be incomplete. Do not use for navigation or collision avoidance.</p>`
+ <p>Icons estimate motion for up to 5 seconds beyond a fix. Trails show reported positions. Experimental. Do not use for navigation or collision avoidance.</p>`
  const connect=box.querySelector('.usb'),status=box.querySelector('.rxStatus')
  const count=box.querySelector('.rxCount'),list=box.querySelector('.rxList')
  const markers=new Map(),rows=new Map()
@@ -48,19 +49,38 @@ export function localTraffic(map,button,open,settings){
  }
  // DOM buttons retain keyboard access and stay aligned with the trail even
  // when the ground at the same coordinates is outside the viewport.
+ let animation,lastFrame=0,screen
+ function animate(){
+  animation=null
+  const now=performance.now()
+  if(now-lastFrame<30){animation=requestAnimationFrame(animate);return}
+  positionIcons(now,true)
+ }
  function draw(data){
   const {three,scale}=settings()
-  const screen=three?camera(map,data,scale):null
+  screen=three?camera(map,data,scale):null
   details.project(screen)
-  for(const {el,target:t,key} of markers.values()){
+  positionIcons(performance.now(),false)
+ }
+ // Move DOM icons using the last camera without redrawing the terrain.
+ function positionIcons(now,tick){
+  lastFrame=now
+  let moving=false
+  for(const m of markers.values()){
+   if(tick&&m.finished)continue
+   const {el,target:t,key}=m
+   m.finished=now>=m.end
+   if(!m.finished)moving=true
    const icon=el.firstChild
-   const point=three?trafficPoint(screen,t):map.project(t.pos)
+   const pos=displayed(m,now)
+   const point=screen?trafficPoint(screen,{pos,ft:t.ft}):map.project(pos)
    el.hidden=!point
    if(!point)continue
-   const [x,y]=three?point:[point.x,point.y]
+   const [x,y]=screen?point:[point.x,point.y]
    el.style.transform='translate('+x+'px,'+y+'px) translate(-50%,-50%)'
+   if(tick)continue
    const heading=t.track==null?0:t.track-map.getBearing()
-   if(three){
+   if(screen){
     icon.style.transform=''
     paint(icon,key,heading,map.getPitch())
    }else{
@@ -72,6 +92,7 @@ export function localTraffic(map,button,open,settings){
    }
    el.dataset.type=key
   }
+  if(moving&&animation==null)animation=requestAnimationFrame(animate)
  }
  box.install=()=>map.addLayer({id:'receiver-traffic',type:'custom',renderingMode:'3d',
   render(gl,args){draw(args.defaultProjectionData)}})
@@ -127,6 +148,7 @@ export function localTraffic(map,button,open,settings){
     marker={el}
     markers.set(t.id,marker)
    }
+   updateMotion(marker,t,now)
    marker.target=t
    marker.key=key
    const {el}=marker
