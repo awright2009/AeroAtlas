@@ -116,3 +116,13 @@
 
 .pinLeft{left:var(--grip-x)!important;right:auto!important}
 .pinTop{top:var(--grip-y)!important;bottom:auto!important}
+
+.maplibregl-popup.floatingInfo{transform:none!important;left:var(--info-x)!important;top:var(--info-y)!important;z-index:6}
+.floatingInfo .maplibregl-popup-tip{display:none}
+.maplibregl-popup.floatingInfo .maplibregl-popup-content{border-radius:12px;max-width:calc(100vw - 10px)!important}
+.maplibregl-popup.floatingInfo .maplibregl-popup-content.sizedTool{max-height:calc(100dvh - 96px)!important}
+.infoBar{position:sticky;top:-16px;z-index:2;display:flex;align-items:center;margin:-16px -16px 8px;background:#eff5fc;border-bottom:1px solid #d3e1f1}
+.infoBar h2{flex:1;margin:0;padding:12px 8px 12px 14px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.infoBar h2:active{cursor:grabbing}
+.infoBar h2::before{content:"⠿";color:#617d9c;margin-right:8px}
+.infoBar .maplibregl-popup-close-button{position:static;align-self:stretch;min-width:38px}
