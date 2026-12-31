@@ -11,25 +11,34 @@ function geometry(w){
  const popup=w.matches('.maplibregl-popup-content')
  const host=w.offsetParent
  const area=host?.matches('main')?host.getBoundingClientRect():{left:0,top:0,right:innerWidth,bottom:innerHeight}
- const anchor=popup?w.parentElement.className.match(/maplibregl-popup-anchor-([a-z-]+)/)?.[1]||'bottom':''
- const left=anchor.includes('right')||!modal&&!popup&&w.matches('#panel,#culture,.rxDetail')&&innerWidth>740
- const up=anchor.includes('bottom')||w.id==='proc'&&innerWidth<=740
- const maxW=modal||popup?innerWidth-16:(left?r.right-area.left:area.right-r.left)-6
- const maxH=modal?innerHeight-16:popup?innerHeight*.74:(up?r.bottom-area.top:area.bottom-r.top)-6
- return {r,left,up,modal,popup,maxW,maxH,centerX:modal||popup&&!/left|right/.test(anchor),centerY:modal||popup&&!/top|bottom/.test(anchor)}
+ const maxW=modal?innerWidth-16:area.right-r.left-6
+ const maxH=modal?innerHeight-16:area.bottom-r.top-6
+ return {r,modal,maxW,maxH}
 }
 function size(w,value){
  if(!value){
+  w.classList.remove('pinLeft','pinTop')
+  w.style.removeProperty('--grip-x')
+  w.style.removeProperty('--grip-y')
+  if(w.matches('.maplibregl-popup-content'))w.parentElement.style.removeProperty('translate')
   w.style.removeProperty('--window-w')
   w.style.removeProperty('--window-h')
   w.classList.remove('sizedTool')
   return
  }
- const {maxW,maxH}=geometry(w)
+ const {maxW,maxH,r}=geometry(w)
+ const popup=w.matches('.maplibregl-popup-content')
  if(maxW<1||maxH<1)return
  w.style.setProperty('--window-w',px(clamp(value.width,210,maxW)))
  w.style.setProperty('--window-h',px(clamp(value.height,112,maxH)))
  w.classList.add('sizedTool')
+ if(popup){
+  // Counter the map anchor's shift as the content changes size.
+  const parent=w.parentElement
+  parent.style.removeProperty('translate')
+  const after=w.getBoundingClientRect()
+  parent.style.translate=px(r.left-after.left)+' '+px(r.top-after.top)
+ }
 }
 function install(w){
  const grip=document.createElement('button')
@@ -49,18 +58,29 @@ function install(w){
    activeKey=key
    grip.dataset.for=keyFor(w)
    grip.setAttribute('aria-label','Resize '+keyFor(w))
-   size(w,sizes.get(key))
+   size(w,null)
+   if(sizes.has(key))size(w,sizes.get(key))
   }
-  const {r,left,up}=geometry(w)
-  grip.classList.toggle('leftGrip',left)
-  grip.classList.toggle('upGrip',up)
-  if(!popup){
-   grip.style.left=px(left?r.left:r.right-grip.offsetWidth)
-   grip.style.top=px(up?r.top:r.bottom-grip.offsetHeight)
+  const r=w.getBoundingClientRect()
+  if(popup){
+   grip.style.right=px(parent.clientWidth-w.offsetLeft-w.offsetWidth)
+   grip.style.bottom=px(parent.clientHeight-w.offsetTop-w.offsetHeight)
+  }else{
+   grip.style.left=px(r.right-grip.offsetWidth)
+   grip.style.top=px(r.bottom-grip.offsetHeight)
    grip.style.zIndex=w.id==='airportReader'?100:w.id==='matches'?50:Math.max(4,Number(getComputedStyle(w).zIndex)||4)
   }
  }
  function update(width,height){
+  // Fix the opposite corner before changing a right- or bottom-docked panel.
+  if(innerWidth>740 && w.matches('#panel,#culture,.rxDetail')){
+   w.style.setProperty('--grip-x',px(w.offsetLeft))
+   w.classList.add('pinLeft')
+  }
+  if(innerWidth<=740 && w.id==='proc'){
+   w.style.setProperty('--grip-y',px(w.offsetTop))
+   w.classList.add('pinTop')
+  }
   const value={width,height}
   sizes.set(activeKey,value)
   size(w,value)
@@ -79,11 +99,11 @@ function install(w){
  }
  grip.onpointermove=e=>{
   if(!drag||drag.id!==e.pointerId)return
-  const {x,y,r,left,up,centerX,centerY}=drag
+  const {x,y,r,modal}=drag
   const dx=e.clientX-x,dy=e.clientY-y
   if(!drag.moved&&Math.hypot(dx,dy)<3)return
   drag.moved=true
-  update(r.width+dx*(left?-1:centerX?2:1),r.height+dy*(up?-1:centerY?2:1))
+  update(r.width+dx*(modal?2:1),r.height+dy*(modal?2:1))
  }
  grip.onpointerup=e=>{
   if(!drag||drag.id!==e.pointerId)return
@@ -97,10 +117,10 @@ function install(w){
   if(e.key==='Home'){e.preventDefault();reset();return}
   if(!e.key.startsWith('Arrow'))return
   e.preventDefault();e.stopPropagation()
-  const {r,left,up}=geometry(w)
+  const {r}=geometry(w)
   const step=e.shiftKey?40:10
-  update(r.width+step*(left?-1:1)*((e.key==='ArrowRight')-(e.key==='ArrowLeft')),
-         r.height+step*(up?-1:1)*((e.key==='ArrowDown')-(e.key==='ArrowUp')))
+  update(r.width+step*((e.key==='ArrowRight')-(e.key==='ArrowLeft')),
+         r.height+step*((e.key==='ArrowDown')-(e.key==='ArrowUp')))
  }
  for(const type of ['click','dblclick','pointerdown','mousedown','touchstart'])
   grip.addEventListener(type,e=>e.stopPropagation())
@@ -123,7 +143,8 @@ new MutationObserver(records=>{
 }).observe(document.body,{childList:true,subtree:true})
 window.addEventListener('resize',()=>{
  for(const [w,item] of windows){
-  if(w.getClientRects().length)size(w,sizes.get(sizeKey(w)))
+  size(w,null)
+  if(w.getClientRects().length&&sizes.has(sizeKey(w)))size(w,sizes.get(sizeKey(w)))
   item.render()
  }
 })
