@@ -1,4 +1,4 @@
-import { localTraffic } from './traffic.js?v=live1'
+import { localTraffic } from './traffic.js?v=tail1'
 import {obstacles} from './obstacles.js?v=coords'
 import {installGlobe} from './globe.js'
 import {patterns} from './patterns.js?v=wp2'

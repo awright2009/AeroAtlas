@@ -1,7 +1,7 @@
 import * as deployment from './config.js'
 import {sharing,nearby} from './sharing.js?v=live1'
 import {listen,receiverURL} from './stratux.js?v=live1'
-import {inspector} from './tracking.js?v=live1'
+import {inspector,loadRegister,aircraftLabel} from './tracking.js?v=tail1'
 import {camera,trafficPoint} from './projection.js'
 import {paint} from './airmodels.js'
 import {displayed,updateMotion} from './motion.js'
@@ -102,6 +102,7 @@ export function localTraffic(map,button,open,settings){
   if(session)feed?.observe(targets)
   redraw()
  }
+ let registerRequested=false
  function redraw(){
   const now=performance.now(),visible=new Set()
   const ids=new Set(local.map(t=>t.id))
@@ -110,13 +111,17 @@ export function localTraffic(map,button,open,settings){
   const label=box.querySelector('.rxFeed')
   if(label&&(remote.length||label.textContent.includes('within')))label.textContent=other.length+' shared within 37.5 NM · unverified'
   const targets=local.concat(other).filter(t=>!t.pos||nearby(t,center))
+  if(targets.length&&!registerRequested){
+   registerRequested=true
+   loadRegister().then(redraw,()=>{})
+  }
   const frames=frameCount
   details.pruneShared(new Set(targets.filter(t=>t.shared).map(t=>t.id)))
   const heard=new Set()
   for(const t of targets){
    if(now-t.seen>=60000)continue
    const key=aircraftType(t,registry)
-   const label=t.name||t.id
+   const label=aircraftLabel(t)
    const info=[t.ft!=null?t.ft.toLocaleString('en-US')+' ft':'',t.kt!=null?t.kt+' kt':''].filter(Boolean).join(' · ')
    const placed=t.pos&&now-t.fix<(t.shared?20000:15000)
    details.add(t,typeName(key))
@@ -130,7 +135,7 @@ export function localTraffic(map,button,open,settings){
     rows.set(id,row)
    }
    row.classList.toggle('shared',!!t.shared)
-   const text=[label,t.name?t.id:'',typeName(key),info,!placed?'No fix':!Number.isFinite(t.ft)?'Altitude unknown · 2D only':''].filter(Boolean).join(' · ')
+   const text=[label,t.name!==label?t.name:'',label!==t.id?t.id:'',typeName(key),info,!placed?'No fix':!Number.isFinite(t.ft)?'Altitude unknown · 2D only':''].filter(Boolean).join(' · ')
    if(row.dataset.type!==key||row.lastChild?.textContent!==text){
     row.dataset.type=key
     row.innerHTML=silhouette(key)

@@ -64,7 +64,7 @@ assert.equal(aircraftType({id:'40621D'},registry),'plane')
 assert.equal(callsign.emitter,32)
 console.log('Aircraft class, address packing and fallbacks passed')
 
-import {record,loadRegister,registration} from '../tracking.js'
+import {record,loadRegister,registration,aircraftLabel} from '../tracking.js'
 const histories=new Map()
 record(histories,t)
 record(histories,t)
@@ -72,6 +72,9 @@ assert.equal(histories.get(t.id).points.length,1)
 record(histories,{...t,fix:22000,seen:22000})
 assert.equal(histories.get(t.id).points.length,2)
 await loadRegister()
+assert.equal(aircraftLabel({id:'a00002',name:'TEST123'}),'N1A')
+assert.equal(aircraftLabel({id:'40621D',name:'TEST123'}),'TEST123')
+assert.equal(aircraftLabel({id:'40621D'}),'40621D')
 assert.equal(registration('40621D'),undefined)
 assert.equal(registration('A00002')?.tail,'N1A')
 console.log('Local registration and session track checks passed')

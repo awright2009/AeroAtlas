@@ -1,8 +1,20 @@
 import {nearby} from './sharing.js?v=live1'
 import {trafficPoint} from './projection.js'
 // This index is identical for every receiver. Never send an observed address in a URL.
-let index,asOf
-export async function loadRegister(){
+let index,asOf,pending
+const tails=new Map()
+export function aircraftLabel(t){
+ const id=t.id.toUpperCase()
+ if(index&&!tails.has(id)){
+  if(tails.size>=2048)tails.clear()
+  tails.set(id,registration(id)?.tail)
+ }
+ return tails.get(id)||t.name||t.id
+}
+export function loadRegister(){
+ return pending??=readRegister().catch(error=>{pending=null;throw error})
+}
+async function readRegister(){
  if(index)return
  const m=await import('./vendor/aircraft-register.js')
  const bytes=Uint8Array.from(atob(m.default),c=>c.charCodeAt(0))
