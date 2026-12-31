@@ -21,7 +21,11 @@ Load proxy, proxy_http, headers, reqtimeout and setenvif. Add `Include /opt/atla
 
 ## Protocol and limits
 
-POST application/x-ndjson to /api/adsb with one array per aircraft per line. Fields are ICAO hex, longitude, latitude, feet, knots, true track degrees, age in milliseconds, GNSS altitude boolean and emitter category. The first batch is pending (202). A subsequent plausible movement confirms publication (204). Empty POST withdraws the group. Invalid track batches drop the group and trigger a 60-second cooldown. GET returns groups of estimated center and aircraft histories.
+Use Apache 2.4.47+ with WebSocket upgrade support. Connect over WSS to `/api/adsb/upload` or `/api/adsb/watch`. First send a random 32-character lowercase hexadecimal session ID as a text frame. Use the same ID on both sockets. Upload one NDJSON batch per second and read the numeric status reply after each batch. Closing the upload socket withdraws the batch. The watch socket sends changed snapshots at most twice per second, excludes the same session and its ICAOs, and closes when no other tracks remain. While idle, GET /api/adsb with X-Atlas-Session set to that ID returns only a boolean. The map center stays in the browser.
+
+Each peer can have one publisher and four watchers, with 40 active sockets overall. Uploads allow 1.25 batches per second with burst 3. Existing POST senders retain their separate limits. Run `python -m unittest test_feed test_stream` with the installed dependencies on Linux.
+
+Legacy clients POST application/x-ndjson to /api/adsb with one array per aircraft per line. Fields are ICAO hex, longitude, latitude, feet, knots, true track degrees, age in milliseconds, GNSS altitude boolean and emitter category. A tenth optional field is a four-digit octal squawk string or null. The first batch is pending (202). A subsequent plausible movement confirms publication (204). Empty POST withdraws the group. Invalid track batches drop the group and trigger a 60-second cooldown. GET returns groups of estimated center and aircraft histories.
 
 The center is the initial mean latitude and circular mean longitude. A source may report 64 aircraft within 75 NM. Requests are capped at 12 KiB. The pool holds 64 groups, 384 aircraft total, eight points per aircraft and up to 60 seconds of history. Tracks expire after 20 seconds without a fresh position. No feed files are written.
 

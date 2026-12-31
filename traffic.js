@@ -1,7 +1,7 @@
 import * as deployment from './config.js'
-import {sharing} from './sharing.js?v=share2'
-import {listen,receiverURL} from './stratux.js'
-import {inspector} from './tracking.js?v=share1'
+import {sharing,nearby} from './sharing.js?v=live1'
+import {listen,receiverURL} from './stratux.js?v=live1'
+import {inspector} from './tracking.js?v=live1'
 import {camera,trafficPoint} from './projection.js'
 import {paint} from './airmodels.js'
 import {displayed,updateMotion} from './motion.js'
@@ -73,6 +73,7 @@ export function localTraffic(map,button,open,settings){
    if(!m.finished)moving=true
    const icon=el.firstChild
    const pos=displayed(m,now)
+   if(!nearby({pos},map.getCenter().toArray())){el.hidden=true;continue}
    const point=screen?trafficPoint(screen,{pos,ft:t.ft}):map.project(pos)
    el.hidden=!point
    if(!point)continue
@@ -104,7 +105,11 @@ export function localTraffic(map,button,open,settings){
  function redraw(){
   const now=performance.now(),visible=new Set()
   const ids=new Set(local.map(t=>t.id))
-  const targets=local.concat(remote.filter(t=>!ids.has(t.id)&&now-t.fix<20000))
+  const center=map.getCenter().toArray()
+  const other=remote.filter(t=>!ids.has(t.id)&&now-t.fix<20000&&nearby(t,center))
+  const label=box.querySelector('.rxFeed')
+  if(label&&(remote.length||label.textContent.includes('within')))label.textContent=other.length+' shared within 37.5 NM · unverified'
+  const targets=local.concat(other).filter(t=>!t.pos||nearby(t,center))
   const frames=frameCount
   details.pruneShared(new Set(targets.filter(t=>t.shared).map(t=>t.id)))
   const heard=new Set()
@@ -237,7 +242,7 @@ export function localTraffic(map,button,open,settings){
    await radio.setGain(40)
    await radio.resetBuffer()
    if(session!==s)return
-   const worker=s.worker=new Worker(new URL('./adsb-worker.js?v=3',import.meta.url),{type:'module'})
+   const worker=s.worker=new Worker(new URL('./adsb-worker.js?v=live1',import.meta.url),{type:'module'})
    worker.onerror=()=>stop(s,'Decoder stopped. Reload and try again.')
    worker.onmessage=({data})=>{
     if(session!==s)return
@@ -272,5 +277,13 @@ export function localTraffic(map,button,open,settings){
     'Could not read the RTL-SDR. Check browser permissions, USB driver and tuner. Close other SDR apps and reconnect.')
   }
  }
+ map.on('moveend',()=>{if(local.length||remote.length)redraw()})
+ const expiry=setInterval(()=>{
+  if(remote.some(t=>performance.now()-t.fix>=20000)){
+   remote=remote.filter(t=>performance.now()-t.fix<20000)
+   redraw()
+  }
+ },1000)
+ map.once('remove',()=>clearInterval(expiry))
  return box
 }

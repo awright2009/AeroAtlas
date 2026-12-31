@@ -8,7 +8,7 @@ export function distance([x,y],[u,v]){
  return 6880.13*Math.asin(Math.sqrt(Math.min(1,Math.max(0,h))))
 }
 function valid(r,maxAge){
- return Array.isArray(r)&&r.length===9&&typeof r[0]==='string'&&/^[0-9A-F]{6}$/.test(r[0])
+ return Array.isArray(r)&&(r.length===9||r.length===10&&(r[9]===null||typeof r[9]==='string'&&/^[0-7]{4}$/.test(r[9])))&&typeof r[0]==='string'&&/^[0-9A-F]{6}$/.test(r[0])
   &&!['000000','FFFFFF'].includes(r[0])&&position(r.slice(1,3))&&!!(r[1]||r[2])
   &&(r[3]===null||within(r[3],-2000,100000))&&(r[4]===null||within(r[4],0,1250))
   &&(r[5]===null||within(r[5],0,360))&&Number.isInteger(r[6])&&within(r[6],0,maxAge)
@@ -19,7 +19,7 @@ export function batch(targets,now,anchor){
  for(const t of targets){
   if(!t.pos||!within(now-t.fix,0,10000))continue
   if(rows.length>=maxTracks||!position(t.pos))throw Error('Receiver limits exceeded')
-  const r=[t.id,...t.pos,t.ft??null,t.kt??null,t.track??null,Math.round(now-t.fix),!!t.gnss,t.emitter??0]
+  const r=[t.id,...t.pos,t.ft??null,t.kt??null,t.track??null,Math.round(now-t.fix),!!t.gnss,t.emitter??0,t.squawk??null]
   if(!valid(r,10000))throw Error('Invalid receiver fix')
   rows.push(r)
  }
@@ -45,8 +45,8 @@ export function readFeed(groups,now){
    const trail=[]
    for(const r of points){
     if(!valid(r,60000)||distance(g[0],r.slice(1,3))>75){ok=false;break}
-    const [id,x,y,ft,kt,track,age,gnss,emitter]=r
-    const t={id,pos:[x,y],ft,kt,track,gnss,emitter,fix:now-age,seen:now-age,shared:true}
+    const [id,x,y,ft,kt,track,age,gnss,emitter,squawk]=r
+    const t={id,pos:[x,y],ft,kt,track,gnss,emitter,squawk,fix:now-age,seen:now-age,shared:true}
     if(prev&&(id!==prev.id||t.fix<=prev.fix||distance(prev.pos,t.pos)>.081+(t.fix-prev.fix)*1250/3600000)){ok=false;break}
     trail.push({time:t.fix,pos:t.pos,ft})
     prev=t
@@ -61,66 +61,33 @@ export function readFeed(groups,now){
  }
  return [...out.values()]
 }
-async function limited(response){
- const reader=response.body.getReader(),decoder=new TextDecoder()
- let n=0,text=''
- for(;;){
-  const {done,value}=await reader.read()
-  if(done)return JSON.parse(text+decoder.decode())
-  n+=value.length
-  if(n>maxBytes){await reader.cancel();throw Error('Feed too large')}
-  text+=decoder.decode(value,{stream:true})
- }
+// Filter before either map projection, including the back of the globe.
+export function nearby(t,center){
+ return t.pos&&distance(t.pos,center)<=37.5
 }
-const options={credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',redirect:'error'}
 export function sharing(box,update){
  const upload=box.querySelector('.rxShare'),watch=box.querySelector('.rxWatch')
  const sendState=box.querySelector('.rxSend'),feedState=box.querySelector('.rxFeed')
- let anchor,posted=false,last=new Map(),ready=false,next=0,sending,reading,timer,failures=0
+ const token=crypto.randomUUID().replaceAll('-','')
+ const socket=path=>new WebSocket('wss://'+location.host+endpoint+'/'+path)
+ let tx,rx,probe,timer,next=0,ready=false,anchor,last=new Map(),retry=0
  function reset(){
-  sending?.abort()
-  sending=null;posted=false;anchor=null;last.clear();ready=false;next=0;failures=0
+  const old=tx
+  tx=null;old?.close()
+  anchor=null;ready=false;next=0;last.clear()
   sendState.textContent=upload.checked?'Sharing enabled · waiting for movement':'Sharing off'
- }
- upload.onchange=()=>{
-  try{localStorage.setItem('atlas-share',String(upload.checked))}catch{}
-  reset()
- }
- try{upload.checked=localStorage.getItem('atlas-share')!=='false'}catch{}
- reset()
- async function send(body){
-  const ctl=sending=new AbortController()
-  const timeout=setTimeout(()=>ctl.abort(),6000)
-  try{
-   const r=await fetch(endpoint,{...options,method:'POST',headers:{'Content-Type':'application/x-ndjson'},body,signal:ctl.signal})
-   if(sending!==ctl||!body)return
-   if(!r.ok)throw Error()
-   failures=0
-   sendState.textContent=r.status===202?'Confirming movement…':'Sharing live · 75 NM limit'
-  }catch{
-   if(sending===ctl&&body){
-    next=performance.now()+Math.min(300000,60000*2**failures++)
-    sendState.textContent='Sharing paused · retrying later'
-   }
-  }finally{
-   clearTimeout(timeout)
-   if(sending===ctl)sending=null
-  }
  }
  function observe(targets){
   const now=performance.now()
   if(!upload.checked||now<next)return
   let data
   try{data=batch(targets,now,anchor)}catch(e){
-   const revoke=posted
-   reset()
-   next=now+60000
+   reset();next=now+60000
    sendState.textContent=e.message+' · entire batch dropped for 60 s'
-   if(revoke)send('')
    return
   }
   if(!data.rows.length){
-   if(ready)sendState.textContent='Waiting for fresh aircraft positions'
+   if(tx)reset()
    return
   }
   if(!ready){
@@ -134,43 +101,87 @@ export function sharing(box,update){
     current.set(r[0],old&&dt<1500?old:{time,pos:r.slice(1,3)})
    }
    last=current
+   if(!ready)return
   }
-  if(!ready||sending)return
-  anchor=data.anchor;next=now+5000;posted=true
-  send(data.rows.map(r=>JSON.stringify(r)).join('\n')+'\n')
+  if(!tx){
+   const s=tx=socket('upload')
+   s.onopen=()=>{if(tx===s)s.send(token)}
+   s.onmessage=e=>{
+    if(tx!==s)return
+    if(!['202','204'].includes(e.data)){s.close();return}
+    sendState.textContent=e.data==='202'?'Confirming movement…':'Sharing live · 75 NM limit'
+   }
+   s.onclose=()=>{
+    if(tx!==s)return
+    reset();next=performance.now()+60000
+    sendState.textContent='Sharing paused · retrying in 60 s'
+   }
+  }
+  if(tx.readyState!==1||tx.bufferedAmount)return
+  anchor=data.anchor;next=now+1000
+  tx.send(data.rows.map(r=>JSON.stringify(r)).join('\n')+'\n')
  }
- async function poll(){
+ function schedule(ms){
   clearTimeout(timer)
-  if(!watch.checked||document.hidden||reading)return
-  const ctl=reading=new AbortController(),timeout=setTimeout(()=>ctl.abort(),6000)
-  let delay=5000
+  if(watch.checked&&!document.hidden)timer=setTimeout(check,ms)
+ }
+ async function check(){
+  if(rx||probe||!watch.checked||document.hidden)return
+  const ctl=probe=new AbortController(),timeout=setTimeout(()=>ctl.abort(),6000)
   try{
-   const r=await fetch(endpoint,{...options,signal:ctl.signal})
-   if(!r.ok)throw Error()
-   const targets=readFeed(await limited(r),performance.now())
-   if(reading!==ctl)return
-   update(targets)
-   feedState.textContent=targets.length+' shared aircraft · unverified'
+   const res=await fetch(endpoint,{headers:{'X-Atlas-Session':token},credentials:'omit',
+     cache:'no-store',redirect:'error',signal:ctl.signal})
+   if(!res.ok)throw Error()
+   const available=await res.json()
+   if(probe!==ctl)return
+   if(available!==true){
+    feedState.textContent='Waiting for other aircraft'
+    retry=0;schedule(20000);return
+   }
+   const s=rx=socket('watch')
+   s.onopen=()=>{if(rx===s)s.send(token)}
+   s.onmessage=e=>{
+    if(rx!==s)return
+    try{
+     if(typeof e.data!=='string'||e.data.length>maxBytes)throw Error()
+     const targets=readFeed(JSON.parse(e.data),performance.now())
+     retry=0;update(targets)
+    }catch{s.close()}
+   }
+   s.onclose=()=>{
+    if(rx!==s)return
+    rx=null;update([])
+    feedState.textContent='Waiting for shared traffic'
+    schedule(Math.min(60000,3000*2**retry++))
+   }
   }catch{
-   if(reading===ctl){update([]);feedState.textContent='Feed unavailable · retry in 60 s';delay=60000}
+   if(probe===ctl){update([]);feedState.textContent='Feed unavailable · retry in 60 s';schedule(60000)}
   }finally{
    clearTimeout(timeout)
-   if(reading===ctl){reading=null;timer=setTimeout(poll,delay)}
+   if(probe===ctl)probe=null
   }
  }
- function change(){
-  clearTimeout(timer);reading?.abort();reading=null
-  update([]);feedState.textContent=''
-  if(watch.checked&&!document.hidden)poll()
+ function stop(){
+  clearTimeout(timer);probe?.abort();probe=null
+  const old=rx
+  rx=null;old?.close();update([]);feedState.textContent=''
  }
- try{watch.checked=localStorage.getItem('atlas-watch')!=='false'}catch{}
+ function change(){stop();check()}
+ try{
+  upload.checked=localStorage.getItem('atlas-share')!=='false'
+  watch.checked=localStorage.getItem('atlas-watch')!=='false'
+ }catch{}
+ upload.onchange=()=>{
+  try{localStorage.setItem('atlas-share',String(upload.checked))}catch{}
+  reset()
+ }
  watch.onchange=()=>{
   try{localStorage.setItem('atlas-watch',String(watch.checked))}catch{}
   change()
  }
  document.addEventListener('visibilitychange',change)
- addEventListener('pagehide',()=>{clearTimeout(timer);reading?.abort();reading=null;reset()})
+ addEventListener('pagehide',()=>{stop();reset()})
  addEventListener('pageshow',e=>{if(e.persisted)change()})
- poll()
+ reset();check()
  return {observe,reset}
 }

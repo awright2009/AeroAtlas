@@ -7,6 +7,8 @@ assert.equal(receiverURL('192.168.10.1'),'ws://192.168.10.1/traffic')
 assert.equal(receiverURL('10.1.2.3:8080'),'ws://10.1.2.3:8080/traffic')
 for(const bad of ['site.test','8.8.8.8','192.168.10.1@site.test','172.32.0.1','127.0.0.1:65536','10.1.1.1/a','10.1.1.256','192.168.010.1'])assert.throws(()=>receiverURL(bad))
 const raw={Icao_addr:1234567,Position_valid:true,Lat:33,Lng:-97,Alt:0,Age:1,Speed_valid:true,Speed:150,Track:0,Emitter_category:7}
+assert.equal(decodeTraffic({...raw,Squawk:123},20000).squawk,'0123')
+assert.equal(decodeTraffic({...raw,Squawk:7800},20000).squawk,undefined)
 const t=decodeTraffic(raw,20000)
 assert.equal(t.id,'12D687')
 assert.equal(t.track,0)

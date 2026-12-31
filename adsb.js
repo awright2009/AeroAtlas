@@ -58,6 +58,12 @@ export class Traffic {
                      x:((f[8]&1)*65536+f[9]*256+f[10])/131072}
    const pos=locate(t.pair[0],t.pair[1],odd)
    if(pos){t.pos=pos;t.fix=time}
+  }else if(type===28&&sub===1){
+   // Mode A identity, C1 A1 C2 A2 C4 A4 X B1 D1 B2 D2 B4 D4.
+   const id13=((f[5]&31)<<8)|f[6]
+   const digit=(a,b,c)=>((id13>>a)&1)+2*((id13>>b)&1)+4*((id13>>c)&1)
+   t.squawk=[digit(11,9,7),digit(5,3,1),digit(12,10,8),digit(4,2,0)].join('')
+   t.squawkTime=time
   }else if(type===19&&(sub===1||sub===2)){
    const x=(f[5]&3)*256+f[6],y=(f[7]&127)*8+(f[8]>>5)
    const east=(x-1)*(f[5]&4?-1:1),north=(y-1)*(f[7]&128?-1:1)
@@ -77,6 +83,7 @@ export class Traffic {
    if(now-t.seen>=60000){this.targets.delete(id);continue}
    const {name,seen}=t
    const item={id,name,seen,emitter:t.emitter}
+   if(now-t.squawkTime<30000)item.squawk=t.squawk
    if(now-t.fix<15000)Object.assign(item,{pos:t.pos,fix:t.fix})
    if(now-t.altTime<15000)item.ft=t.ft
    if(now-t.velocity<15000)Object.assign(item,{kt:t.kt,track:t.track,fpm:t.fpm})

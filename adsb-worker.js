@@ -1,4 +1,4 @@
-import {Demodulator,Traffic} from './adsb.js?v=3'
+import {Demodulator,Traffic} from './adsb.js?v=live1'
 const traffic=new Traffic()
 let demod=new Demodulator(),last=0,report=0
 self.onmessage=({data:{buffer,time}})=>{

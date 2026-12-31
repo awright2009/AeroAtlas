@@ -21,6 +21,8 @@ export function decodeTraffic(data,now,previous){
  const name=[t.Tail,t.Reg].find(v=>typeof v==='string'&&v.trim())?.trim().slice(0,16)
  const emitter=({1:33,3:35,4:36,5:37,7:39,9:25,10:26})[t.Emitter_category]
  const item={id,name,emitter,seen:now-age,gnss:t.AltIsGNSS===true}
+ if(Number.isInteger(t.Squawk)&&t.Squawk>0&&/^[0-7]{1,4}$/.test(String(t.Squawk)))
+  item.squawk=String(t.Squawk).padStart(4,'0')
  if(t.Speed_valid===true&&within(t.Speed,0,2500)){
   item.kt=t.Speed
   if(t.Speed>0&&within(t.Track,0,360))item.track=t.Track%360

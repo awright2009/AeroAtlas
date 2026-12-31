@@ -2,6 +2,10 @@ import assert from 'node:assert/strict'
 import {Traffic,Demodulator} from '../adsb.js'
 const hex=s=>Uint8Array.from(Buffer.from(s,'hex'))
 const even=hex('8D40621D58C382D690C8AC2863A7'),odd=hex('8D40621D58C386435CC412692AD6')
+const status=new Traffic()
+assert(status.accept(hex('8d40621de1009900000000f65738'),0))
+assert.equal(status.snapshot(100)[0].squawk,'4205')
+assert.equal(status.snapshot(30000)[0].squawk,undefined)
 const traffic=new Traffic()
 assert(traffic.accept(odd,0))
 assert(!traffic.snapshot(1)[0].pos)

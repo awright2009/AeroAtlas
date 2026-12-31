@@ -1,3 +1,4 @@
+import {nearby} from './sharing.js?v=live1'
 import {trafficPoint} from './projection.js'
 // This index is identical for every receiver. Never send an observed address in a URL.
 let index,asOf
@@ -63,7 +64,9 @@ export function inspector(map,box,open){
   ctx.clearRect(0,0,w,h)
   ctx.beginPath()
   let last,prev
+  const center=map.getCenter().toArray()
   for(const p of points){
+   if(!nearby(p,center)){last=prev=null;continue}
    const projected=screen&&trafficPoint(screen,p)
    if(screen&&!projected){last=prev=null;continue}
    const xy=screen?{x:projected[0],y:projected[1]}:map.project(p.pos)
@@ -90,6 +93,7 @@ export function inspector(map,box,open){
    ['Source',t.shared?'Shared · unverified':'Local receiver'],
    ['Registration',reg?.tail||(loading?'…':'Unavailable')],
    ['Callsign',t.name||'—'],['ICAO hex',t.id],
+   ['Squawk',fresh&&t.squawk?t.squawk:'—'],
    [t.gnss?'GNSS altitude':'Pressure altitude',number(fresh?t.ft:null,'ft')],
    ['Ground speed',number(fresh?t.kt:null,'kt')],
    ['True track',fresh&&t.track!=null?(Math.round(t.track)%360)+'°':'—'],
