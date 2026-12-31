@@ -587,7 +587,7 @@ function chooseSheet(sheet,band){
 function panel(kind){
  $('#traffic').setAttribute('aria-expanded',String(kind==='traffic'))
  radio.dismiss()
- panelName=kind;picker.hidden=!kind;$('#maps').classList.toggle('on',kind==='layers');$('#settings').classList.toggle('on',kind==='settings')
+ picker.dataset.tool=kind;panelName=kind;picker.hidden=!kind;$('#maps').classList.toggle('on',kind==='layers');$('#settings').classList.toggle('on',kind==='settings')
  if(!kind)return
  plates.clear()
  if(mobile())plan(false)

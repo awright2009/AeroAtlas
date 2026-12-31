@@ -98,3 +98,26 @@
  #panel:has(.receiver){max-height:56%;overscroll-behavior:contain}
 }
 @media print{.rxDetail{display:none}}
+
+@media screen {
+ .sizedTool{width:var(--window-w)!important;height:var(--window-h)!important;max-width:calc(100vw - 8px)!important;max-height:calc(100dvh - 8px)!important;overflow:auto!important;overscroll-behavior:contain}
+ .sizedTool:is(#plan,#proc,#panel)>*{flex-shrink:0}
+ #airportReader:not(.max):not(:fullscreen){resize:none}
+ #airportReader.sizedTool:is(.max,:fullscreen){width:100vw!important;height:100dvh!important;max-height:none!important;max-width:none!important}
+ .maplibregl-popup:has(.sizedTool){max-width:none!important}
+ button.sizeGrip{position:fixed;display:grid;place-items:center;width:24px;height:24px;min-width:0;padding:0;border:0;border-radius:10px;background:#edf4fbe6;color:#43658a;cursor:nwse-resize;touch-action:none;user-select:none;box-shadow:0 0 0 1px #2245721a}
+ .maplibregl-popup button.sizeGrip{position:absolute;bottom:0;right:0;z-index:2;pointer-events:auto}
+ .sizeGrip::after{content:"";width:12px;height:12px;background:repeating-linear-gradient(135deg,transparent 0 2px,currentColor 2px 4px);clip-path:polygon(0 100%,100% 0,100% 100%)}
+ button.sizeGrip:is(.leftGrip,.upGrip){cursor:nesw-resize}
+ .sizeGrip.leftGrip::after{transform:scaleX(-1)}
+ .sizeGrip.upGrip::after{transform:scaleY(-1)}
+ button.sizeGrip:is(:hover,:focus-visible){background:#145ab2;color:white}
+ @media(pointer:coarse){button.sizeGrip{width:32px;height:32px}}
+}
+@media print{.sizeGrip{display:none!important}}
+
+.maplibregl-popup button.sizeGrip.upGrip{bottom:auto;top:0}
+.maplibregl-popup button.sizeGrip.leftGrip{right:auto;left:0}
+button.sizeGrip.leftGrip.upGrip{cursor:nwse-resize}
+.sizeGrip.leftGrip.upGrip::after{transform:rotate(180deg)}
+.maplibregl-popup-anchor-bottom .maplibregl-popup-close-button,.maplibregl-popup-anchor-bottom-left .maplibregl-popup-close-button{right:34px}
