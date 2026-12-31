@@ -10,7 +10,7 @@ import {airspace} from './airspace.js?v=shelves2'
 import {references} from './references.js?v=charts2613'
 import {culture,hasCulture,closedSites} from './cultural.js?v=points1'
 import {planner} from './flight.js?v=nav6'
-import {orthos,sheets,products,sentinelTiles,detailed,rasterLevel,layers,style,demSource,tile,sample,offline,origin} from './tiles.js?v=charts2613'
+import {orthos,sheets,products,sentinelTiles,detailed,rasterLevel,layers,style,demSource,tile,sample,offline,origin} from './tiles.js?v=ifr48'
 const $=q=>document.querySelector(q), $$=q=>[...document.querySelectorAll(q)]
 const icon=(name,size=18)=>'<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">'+icons[name].map(([tag,attr])=>'<'+tag+' '+Object.entries(attr).map(([k,v])=>k+'="'+v+'"').join(' ')+'/>').join('')+'</svg>'
 const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
@@ -518,26 +518,49 @@ const airborne=track(map,nav,spaces,sample,lookup,render,()=>({three:is3d,visibl
 const radio=localTraffic(map,$('#traffic'),()=>{if(panelName!=='traffic')panel('traffic');picker.scrollTop=0},()=>({three:is3d,scale:mode==='cultural'?1:exag}))
 $('#traffic').onclick=()=>panel(panelName==='traffic'?'':'traffic')
 const picker=$('#panel')
-let selectedSheet
+let selectedSheet,followBand
 const sheetName=id=>id[0]+'-'+Number(id.slice(1))
 function chartPicker(){
  if(!sheets.length)return ''
- return '<label class="row">FAA enroute<select id="enroute"><option value="">Select a sheet</option>'+
+ return ['H','L'].filter(k=>sheets.some(s=>s.id[0]===k)).map(k=>{
+  const active=mode==='ifr'&&followBand===k
+  return '<button data-ifr="'+k+'" class="item '+(active?'active':'')+'">'+icon('Map')+'<div class="body"><strong>IFR '+(k==='H'?'High':'Low')+'</strong><small>US enroute · '+(active?sheetName(selectedSheet.id)+' · ':'')+'Follows map center</small></div>'+(active?icon('Check'):'')+'</button>'
+ }).join('')+'<label class="row">FAA enroute<select id="enroute"><option value="">Select a sheet</option>'+
   ['H','L'].map(k=>'<optgroup label="'+(k==='H'?'High':'Low')+' altitude · CONUS">'+sheets.filter(s=>s.id[0]===k).map(s=>'<option value="'+s.id+'" '+(mode==='ifr'&&selectedSheet===s?'selected':'')+'>'+sheetName(s.id)+'</option>').join('')+'</optgroup>').join('')+
   '</select></label><p class="caption">FAA · 24 Dec 2026 – 18 Feb 2027 · US sheets only. Check margins and insets.</p>'
 }
-function chooseSheet(sheet){
+function followChart(band){
+ const {lat,lon}=current()
+ // Favor the sheet with the largest relative margin to its nearest edge.
+ let best,margin=-1
+ for(const sheet of sheets){
+  if(sheet.id[0]!==band)continue
+  const [w,s,e,n]=sheet.bounds
+  const score=Math.min((lon-w)/(e-w),(e-lon)/(e-w),(lat-s)/(n-s),(n-lat)/(n-s))
+  if(score>=0&&score>margin){best=sheet;margin=score}
+ }
+ if(!best){
+  if(mode==='ifr'&&followBand)switchMap('terrain',false)
+  toast('No IFR sheet here · Choose a US sheet in Layers')
+  return
+ }
+ if(mode==='ifr'&&followBand===band&&best===selectedSheet)return
+ chooseSheet(best,band)
+}
+function chooseSheet(sheet,band){
  if(!sheet)return
  if(map.getLayer('ifr-sheet'))map.removeLayer('ifr-sheet')
  if(map.getSource('ifr-sheet'))map.removeSource('ifr-sheet')
  selectedSheet=sheet
+ followBand=band
  const [w,s,e,n]=sheet.bounds
  map.addSource('ifr-sheet',{type:'raster',minzoom:3,maxzoom:sheet.maxzoom,tileSize:512,
   bounds:[w+1e-8,s+1e-8,e-1e-8,n-1e-8],tiles:[dataBase+'data/charts/enroute-261224/'+sheet.id+'/{z}/{x}/{y}.webp']})
  map.addLayer({id:'ifr-sheet',source:'ifr-sheet',type:'raster',paint:{'raster-fade-duration':0}},'sectional')
  switchMap('ifr',false)
  credits()
- map.fitBounds([[w,s],[e,n]],{padding:45,duration:450})
+ if(panelName==='layers')panel('layers')
+ if(!band)map.fitBounds([[w,s],[e,n]],{padding:45,duration:450})
 }
 function panel(kind){
  $('#traffic').setAttribute('aria-expanded',String(kind==='traffic'))
@@ -568,6 +591,7 @@ function panel(kind){
 }
 picker.onclick=e=>{
  const d=e.target.closest('button')?.dataset;if(!d)return
+ if(d.ifr){followChart(d.ifr);return}
  if(d.base)switchMap(d.base)
  if(d.action==='log'){panel('');nav.open();return}
  if(d.open!=null)use(saved[d.open])
@@ -634,6 +658,7 @@ function closeCulture(){
  map.easeTo({...previous.camera,duration:450})
 }
 function switchMap(m,move=true){
+ if(m!=='ifr')followBand=null
  if(m==='cultural'&&mode!=='cultural')rememberView()
  if(mode==='cultural'&&m!=='cultural')cultureHistory.length=0
  if (mobile())plan(false)
@@ -784,7 +809,7 @@ map.on('click',e=>{if(popup?.isOpen()){closePop();return}
 map.on('mousemove',e=>readout({lat:e.lngLat.lat,lon:e.lngLat.wrap().lng}))
 map.on('move',()=>{$('#north svg').style.transform='rotate('+(-map.getBearing())+'deg)';readout(current());scale()})
 map.on('pitch',()=>{if(is3d){$('#angle').value=Math.round(map.getPitch());$('#pitch output').textContent=$('#angle').value+'°'}})
-map.on('moveend',()=>{if(map.getSource('flight')){draw();drawGrid()}})
+map.on('moveend',()=>{if(mode==='ifr'&&followBand)followChart(followBand);if(map.getSource('flight')){draw();drawGrid()}})
 map.on('idle',()=>readout(readAt||current()))
 map.once('style.load',()=>{startLayers();airborne.install();radio.install();visibility();render();drawGrid();scale();readout(current())})
 credits();render();scale();readout(current())

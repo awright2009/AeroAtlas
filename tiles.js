@@ -33,7 +33,7 @@ export function tile(lat,lon,z){
 function local(b,x,y){return b&&x>=b[0]&&y>=b[1]&&x<=b[2]&&y<=b[3]}
 function cached(layer,z,x,y){return layer.offline||local(layer.cache?.[z],x,y)||local(layer.dfw?.[z],x,y)}
 async function raw(kind,z,x,y,signal){
- const url=base+layers[kind].template
+ const url=base+layers[kind].template+(kind==='sectional'&&products.sectional?'?edition=261224':'')
  const r=await fetch(url.replace('{z}',z).replace('{x}',x).replace('{y}',y),{signal})
  if(!r.ok)throw Error('Tile unavailable '+r.status)
  if(offline&&kind==='dem'){if(origins.size>400)origins.clear();origins.set([z,x,y].join('/'),r.headers.get('X-Atlas-Source')||'overview')}
