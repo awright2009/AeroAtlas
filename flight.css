@@ -75,3 +75,26 @@
  #navprint section+section{break-before:page}
  #navprint svg{display:block;width:100%;height:auto}
 }
+
+#quick [data-band] div{background-size:215%;background-color:#e5eef4}
+@media(max-width:510px) and (min-height:531px){
+ #quick:has([data-band]){width:calc(100vw - 24px);display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+ #quick:has(#usa):has([data-band]) button,#quick:has([data-band]) #usa{width:100%;min-width:0;padding-inline:1px;font-size:clamp(9px,2.5vw,10px)}
+}
+@media(max-width:365px) and (min-height:531px){
+ #quick:has([data-band]){grid-template-columns:repeat(4,minmax(0,1fr))}
+ #quick:has([data-band]) #usa{grid-row:span 2}
+}
+
+.rxDetail{top:var(--gap);right:82px;width:306px;max-height:calc(100% - 50px);overflow:auto;overscroll-behavior:contain;z-index:6;padding:10px 14px 14px;border:0;font-size:13px}
+.rxDetail .rxBack{float:right;position:sticky;top:0;padding:7px;background:white;border-radius:8px}
+.rxDetail p{margin:4px 0;color:#48596f}
+.rxDetail dl{clear:both}
+.rxDetail dd{overflow-wrap:anywhere}
+@media(max-width:740px),(max-height:530px){
+ .rxDetail{top:8px;left:8px;right:auto;width:min(315px,calc(100% - 70px));max-height:42%;padding:6px 10px 10px}
+ .rxDetail h3{font-size:15px}
+ .rxDetail dl{gap:3px}
+ #panel:has(.receiver){max-height:56%;overscroll-behavior:contain}
+}
+@media print{.rxDetail{display:none}}

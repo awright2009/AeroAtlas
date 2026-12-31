@@ -1,4 +1,4 @@
-import { localTraffic } from './traffic.js?v=tail1'
+import { localTraffic } from './traffic.js?v=card2'
 import {obstacles} from './obstacles.js?v=coords'
 import {installGlobe} from './globe.js'
 import {patterns} from './patterns.js?v=wp2'
@@ -515,11 +515,32 @@ const check=(id,label,on)=>'<label class="row">'+label+'<input type="checkbox" i
 const spaces=airspace(map,check,esc,toast)
 const plates=procedures(map,esc,closePop,()=>{panel('');plan(false)},toast)
 const airborne=track(map,nav,spaces,sample,lookup,render,()=>({three:is3d,visible:flightOn,scale:mode==='cultural'?1:exag}))
-const radio=localTraffic(map,$('#traffic'),()=>{if(panelName!=='traffic')panel('traffic');picker.scrollTop=0},()=>({three:is3d,scale:mode==='cultural'?1:exag}))
+const radio=localTraffic(map,$('#traffic'),()=>{panel('');if(mobile())plan(false)},()=>({three:is3d,scale:mode==='cultural'?1:exag}))
 $('#traffic').onclick=()=>panel(panelName==='traffic'?'':'traffic')
 const picker=$('#panel')
 let selectedSheet,followBand
 const sheetName=id=>id[0]+'-'+Number(id.slice(1))
+for(const [band,name,sample] of [['H','High','H06'],['L','Low','L17']]){
+ if(!sheets.some(sheet=>sheet.id[0]===band))continue
+ const button=document.createElement('button')
+ button.dataset.band=band
+ button.title='IFR '+name+' · Follow map center'
+ button.setAttribute('aria-pressed','false')
+ const preview=document.createElement('div')
+ if(sheets.some(sheet=>sheet.id===sample)){
+  preview.style.backgroundImage='url("'+dataBase+'data/charts/enroute-261224/'+sample+'/9/118/205.webp")'
+ }
+ button.append(preview,'IFR '+name)
+ button.onclick=()=>followChart(band)
+ $('#quick [data-map=cultural]').before(button)
+}
+function highlightBand(){
+ for(const b of $$('#quick [data-band]')){
+  const active=mode==='ifr'&&selectedSheet?.id[0]===b.dataset.band
+  b.classList.toggle('active',active)
+  b.setAttribute('aria-pressed',String(active))
+ }
+}
 function chartPicker(){
  if(!sheets.length)return ''
  return ['H','L'].filter(k=>sheets.some(s=>s.id[0]===k)).map(k=>{
@@ -558,13 +579,14 @@ function chooseSheet(sheet,band){
   bounds:[w+1e-8,s+1e-8,e-1e-8,n-1e-8],tiles:[dataBase+'data/charts/enroute-261224/'+sheet.id+'/{z}/{x}/{y}.webp']})
  map.addLayer({id:'ifr-sheet',source:'ifr-sheet',type:'raster',paint:{'raster-fade-duration':0}},'sectional')
  switchMap('ifr',false)
+ highlightBand()
  credits()
  if(panelName==='layers')panel('layers')
  if(!band)map.fitBounds([[w,s],[e,n]],{padding:45,duration:450})
 }
 function panel(kind){
  $('#traffic').setAttribute('aria-expanded',String(kind==='traffic'))
- if(kind!=='traffic')radio.dismiss()
+ radio.dismiss()
  panelName=kind;picker.hidden=!kind;$('#maps').classList.toggle('on',kind==='layers');$('#settings').classList.toggle('on',kind==='settings')
  if(!kind)return
  plates.clear()
@@ -675,6 +697,7 @@ function switchMap(m,move=true){
  }else if(was==='sectional'&&m!=='cultural'&&lastView&&move&&inChart(current()))map.easeTo({...lastView,pitch:is3d?+$('#angle').value:0,duration:650})
  if(m!=='sectional')lastView=null
  if(m==='sectional')toast(offline?'FAA · US only · '+layers.sectional.effective+' – '+layers.sectional.expires:'Dallas–Fort Worth · FAA sample · 29 Oct – 24 Dec 2026')
+ highlightBand()
  $$('[data-map]').forEach(b=>b.classList.toggle('active',b.dataset.map===mode))
  if(panelName==='layers')panel('layers');readout(current())
  credits()

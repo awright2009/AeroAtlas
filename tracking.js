@@ -53,12 +53,12 @@ const number=(v,units)=>v==null?'—':v.toLocaleString('en-US')+' '+units
 export function inspector(map,box,open){
  const histories=new Map()
  const card=document.createElement('section')
- card.className='rxCard'
+ card.className='sheet rxCard rxDetail'
+ card.setAttribute('aria-label','Aircraft details')
  card.hidden=true
- card.innerHTML=`<button class="rxBack">‹ All aircraft</button>
+ card.innerHTML=`<button class="rxBack" aria-label="Close aircraft details">Close ×</button>
  <h3></h3><p></p><dl></dl><small></small>`
- const list=box.querySelector('.rxList')
- list.before(card)
+ document.querySelector('#panel').after(card)
  const canvas=document.createElement('canvas')
  canvas.className='rxTrail'
  canvas.setAttribute('aria-hidden','true')
@@ -129,7 +129,7 @@ export function inspector(map,box,open){
   if(!histories.has(id))return
   open()
   selected=id
-  list.hidden=true
+  card.scrollTop=0
   card.hidden=false
   reg=registration(id)
   loading=!index
@@ -151,9 +151,9 @@ export function inspector(map,box,open){
   card.querySelector('dl').replaceChildren()
   for(const node of card.querySelectorAll('h3,p,small'))node.textContent=''
   card.hidden=true
-  list.hidden=false
  }
  card.querySelector('button').onclick=dismiss
+ document.addEventListener('keydown',e=>{if(e.key==='Escape')dismiss()})
  return {select,refresh,dismiss,project(fn){screen=fn;draw()},add(t,kind){record(histories,t).kind=kind},
   pruneShared(active){
    for(const [id,h] of histories)if(h.current.shared&&!active.has(id)){
