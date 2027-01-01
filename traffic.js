@@ -1,7 +1,7 @@
 import * as deployment from './config.js'
 import {sharing,nearby} from './sharing.js?v=live1'
 import {listen,receiverURL} from './stratux.js?v=live1'
-import {inspector,loadRegister,aircraftLabel} from './tracking.js?v=card2'
+import {inspector,loadRegister,aircraftLabel} from './tracking.js?v=trail3'
 import {camera,trafficPoint} from './projection.js'
 import {paint} from './airmodels.js'
 import {displayed,updateMotion} from './motion.js'

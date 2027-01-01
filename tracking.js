@@ -1,4 +1,4 @@
-import {nearby} from './sharing.js?v=live1'
+import {nearby,distance} from './sharing.js?v=live1'
 import {trafficPoint} from './projection.js'
 // This index is identical for every receiver. Never send an observed address in a URL.
 let index,asOf,pending
@@ -33,7 +33,25 @@ export function registration(id){
 export function record(histories,t){
  let h=histories.get(t.id)
  if(t.shared){
-  h={first:t.trail[0].time,points:t.trail,current:t}
+  // Feeds contain overlapping snapshots with arrival-time jitter. Keep a
+  // bounded session trail, never mixing local and relayed reports.
+  if(!h?.current?.shared)h={first:t.trail[0].time,points:[]}
+  h.current=t
+  for(const p of t.trail){
+   const last=h.points.at(-1)
+   if(last){
+    const dt=p.time-last.time
+    if(dt<250)continue
+    const nm=distance(p.pos,last.pos)
+    if(nm<.0001&&dt<5000)continue
+    if(nm>.081+dt*1250/3600000){
+     if(p===t.trail.at(-1)&&dt>1000){h.points=[];h.first=p.time}
+     else continue
+    }
+   }
+   h.points.push(p)
+  }
+  while(h.points.length>900||h.points[0].time<t.fix-900000)h.points.shift()
   histories.set(t.id,h)
   return h
  }
@@ -122,7 +140,7 @@ export function inspector(map,box,open){
    dl.append(dt,dd)
   }
   card.querySelector('small').textContent=(reg?'FAA registry '+reg.asOf+' · ':'')+
-   (!last?'Waiting for a position':now-last.time>=15000?'Last known trail · No current fix':t.shared?'Shared trail · Recent reports only':'Gold trail · Current session · 3D uses reported altitude. Gaps indicate missing fixes or altitudes.')
+   (!last?'Waiting for a position':now-last.time>=15000?'Last known trail · No current fix':t.shared?'Gold trail · Up to 15 minutes of recent reports in this tab':'Gold trail · Current session · 3D uses reported altitude. Gaps indicate missing fixes or altitudes.')
   draw()
  }
  function select(id){
